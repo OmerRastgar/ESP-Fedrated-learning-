@@ -1,0 +1,254 @@
+% =====================================================================
+% STATUS
+%  - Entries from the ESP32 technical paper's reference list: mcmahan2017,
+%    espidf, esptflite, david2021, edgeimpulse, mpu6050, freertos.
+%  - All other entries were extracted by the RAG assistant from the
+%    literature-review knowledge base. NOT yet checked against publisher
+%    pages. Known weak entries are flagged with "CHECK".
+%  - zandberg2024cbor and bozic2024colext: authors/titles confirmed from the
+%    first page of the PDFs in round 3.
+%  - Craighero, Ibrar: venue/year/volume/pages not printed on page 1; still CHECK.
+%  - NOT FOUND in the knowledge base: Kalabakov et al.; Rehman et al.
+%    (FEDge-HAR, IEEE IoT-J 2024).
+% =====================================================================
+
+@inproceedings{mcmahan2017,
+  author    = {H. B. McMahan and E. Moore and D. Ramage and S. Hampson and B. A. y Arcas},
+  title     = {Communication-Efficient Learning of Deep Networks from Decentralized Data},
+  booktitle = {Proc. 20th Int. Conf. Artificial Intelligence and Statistics (AISTATS)},
+  year      = {2017}
+}
+@misc{espidf,
+  author       = {{Espressif Systems}},
+  title        = {{ESP-IDF} Programming Guide},
+  year         = {2024},
+  howpublished = {[Online]. Available: https://docs.espressif.com/projects/esp-idf/}
+}
+@misc{esptflite,
+  author       = {{Espressif Systems}},
+  title        = {{ESP-TFLite-Micro} Component},
+  year         = {2024},
+  howpublished = {GitHub repository}
+}
+@inproceedings{david2021,
+  author    = {R. David and others},
+  title     = {{TensorFlow Lite Micro}: Embedded Machine Learning on {TinyML} Systems},
+  booktitle = {Proc. Machine Learning and Systems (MLSys)},
+  year      = {2021}
+}
+@misc{edgeimpulse,
+  author       = {{Edge Impulse Inc.}},
+  title        = {Edge Impulse Documentation},
+  year         = {2024},
+  howpublished = {[Online]. Available: https://docs.edgeimpulse.com/}
+}
+@misc{mpu6050,
+  author       = {{InvenSense}},
+  title        = {{MPU-6050} Six-Axis (Gyro + Accelerometer) {MEMS} {MotionTracking} Device, Product Specification},
+  year         = {2013}
+}
+@misc{freertos,
+  author       = {{Real Time Engineers Ltd.}},
+  title        = {{FreeRTOS} Reference Manual},
+  year         = {2024},
+  howpublished = {[Online]. Available: https://www.freertos.org/}
+}
+
+@article{llisterri2022device,
+  author  = {Llisterri Gim{\'e}nez, Nil and Monfort Grau, Marc and Pueyo Centelles, Roger and Freitag, Felix},
+  title   = {On-Device Training of Machine Learning Models on Microcontrollers with Federated Learning},
+  journal = {Electronics},
+  volume  = {11},
+  number  = {4},
+  pages   = {573},
+  year    = {2022},
+  doi     = {10.3390/electronics11040573}
+}
+@inproceedings{schlonsak2025no,
+  author    = {Schlonsak, Ruben and Yu, Jiabao and Jetter, Hans-Christian and Matthies, Denys J. C.},
+  title     = {No Cloud, No Problem: A Real-Time {HAR} Insole with On-Device Inference},
+  booktitle = {Int. Workshop on Sensor-Based Activity Recognition and Artificial Intelligence (iWOAR)},
+  series    = {Lecture Notes in Computer Science},
+  volume    = {16292},
+  pages     = {324--342},
+  publisher = {Springer},
+  year      = {2025},
+  doi       = {10.1007/978-3-032-13312-0_19}
+}
+@inproceedings{ren2021tinyol,
+  author    = {Ren, Haoyu and Anicic, Darko and Runkler, Thomas A.},
+  title     = {{TinyOL}: {TinyML} with Online-Learning on Microcontrollers},
+  booktitle = {Int. Joint Conf. Neural Networks (IJCNN)},
+  pages     = {1--8},
+  year      = {2021}
+}
+@misc{kopparapu2021tinyfedtl,
+  author       = {Kopparapu, Kavya and Lin, Eric},
+  title        = {{TinyFedTL}: Federated Transfer Learning on Tiny Devices},
+  howpublished = {arXiv:2110.01107},
+  year         = {2021}
+}
+@inproceedings{colombo2023tifed,
+  author    = {Colombo, Luca and Falcetta, Alessandro and Roveri, Manuel},
+  title     = {{TIFeD}: a Tiny Integer-based Federated learning algorithm with Direct feedback alignment},
+  booktitle = {Proc. Int. Conf. AI-ML Systems (AIMLSystems)},
+  year      = {2023},
+  doi       = {10.1145/3639856.3639867},
+  note      = {arXiv:2411.16442; venue and year as printed on first page}
+}
+@misc{kang2024device,
+  author       = {Kang, Pixi and Moosmann, Julian and Bian, Sizhen and Magno, Michele},
+  title        = {On-Device Training Empowered Transfer Learning For Human Activity Recognition},
+  howpublished = {arXiv:2407.03644},
+  year         = {2024}
+}
+@misc{kang2025bridging,
+  author       = {Kang, Pixi and Moosmann, Julian and Liu, Mengxi and Zhou, Bo and Magno, Michele and Lukowicz, Paul and Bian, Sizhen},
+  title        = {Bridging Generalization and Personalization in Human Activity Recognition via On-Device Few-Shot Learning},
+  howpublished = {arXiv:2508.15413},
+  year         = {2025}
+}
+@inproceedings{shalby2025dendron,
+  author    = {Shalby, Hazem Hesham Yousef and Roveri, Manuel},
+  title     = {Dendron: Enhancing Human Activity Recognition with On-Device {TinyML} Learning},
+  booktitle = {IEEE Symp. Computational Intelligence on Engineering/Cyber Physical Systems (CIES)},
+  pages     = {1--8},
+  year      = {2025},
+  doi       = {10.1109/cies64955.2025.11007628}
+}
+@article{craighero2023device,
+  author  = {Craighero, Michele and Quarantiello, Davide and Rossi, Beatrice and Carrera, Davide and Fragneto, Pasqualina and Boracchi, Giacomo},
+  title   = {On-Device Personalization for Human Activity Recognition on {STM32}},
+  journal = {IEEE Embedded Systems Letters},
+  year    = {2023},
+  note    = {CHECK: RAG-supplied DOI looks malformed; volume/pages missing}
+}
+@article{ibrar2025crossmodal,
+  author  = {Ibrar, Kainat and Fusco, Pietro and Rimoli, Gennaro Pio and Palmieri, Francesco and Ficco, Massimo},
+  title   = {Cross-Modal Federated {TinyML} for {MCU}-based Internet of Medical Things},
+  journal = {IEEE Transactions},
+  year    = {2025},
+  note    = {CHECK: journal name, volume, pages missing}
+}
+@article{sacco2026tcp,
+  author  = {Sacco, Alessio and Palermo, Bruno and Figliolino, Giulio and Contoli, Chiara and Marchetto, Guido and Esposito, Flavio},
+  title   = {{TCP-HAR}: On-Device Transferable and Copyright-Preserving Human Activity Recognition},
+  journal = {Pervasive and Mobile Computing},
+  volume  = {117},
+  pages   = {102163},
+  year    = {2026},
+  doi     = {10.1016/j.pmcj.2026.102163}
+}
+@misc{bock2025label,
+  author       = {Bock, Marius and Hopp, Maximilian and Moeller, Michael and Van Laerhoven, Kristof},
+  title        = {Label Leakage in Federated Inertial-based Human Activity Recognition},
+  howpublished = {arXiv:2505.20924},
+  year         = {2025}
+}
+@misc{chen2024private,
+  author       = {Chen, Kongyang and Zhang, Dongping and Guan, Sijia and Mi, Bing and Shen, Jiaxing and Wang, Guoqing},
+  title        = {Private Data Leakage in Federated Human Activity Recognition for Wearable Healthcare Devices},
+  howpublished = {arXiv:2405.10979},
+  year         = {2024}
+}
+@article{aouedi2024federated,
+  author  = {Aouedi, Ons and Sacco, Alessio and Khan, Latif U. and Nguyen, Dinh C. and Guizani, Mohsen},
+  title   = {Federated Learning for Human Activity Recognition: Overview, Advances, and Challenges},
+  journal = {IEEE Open J. Commun. Soc.},
+  volume  = {5},
+  pages   = {7341--7367},
+  year    = {2024},
+  doi     = {10.1109/OJCOMS.2024.3484228}
+}
+@article{haseeb2026efficient,
+  author  = {Haseeb, Abdul and Cleland, Ian and Nugent, Chris and McLaughlin, James},
+  title   = {Efficient and Personalized Federated Learning for Human Activity Recognition on Resource-Constrained Devices},
+  journal = {Applied Sciences},
+  volume  = {16},
+  number  = {2},
+  pages   = {700},
+  year    = {2026},
+  doi     = {10.3390/app16020700}
+}
+@article{ting2025convscalenet,
+  author  = {Ting, Xian Wu and Pang, Ying Han and Lim, Zheng You and Ooi, Shih Yin and Hiew, Fu San},
+  title   = {{Conv-ScaleNet}: A Multiscale Convolutional Model for Federated Human Activity Recognition},
+  journal = {AI},
+  volume  = {6},
+  number  = {9},
+  pages   = {218},
+  year    = {2025},
+  doi     = {10.3390/ai6090218}
+}
+@article{tanovic2025lightweight,
+  author  = {Tanovi{\'c}, Aleksandar and Mezei, Igor},
+  title   = {Lightweight Anomaly Detection in Digit Recognition Using Federated Learning},
+  journal = {Future Internet},
+  volume  = {17},
+  number  = {8},
+  pages   = {343},
+  year    = {2025},
+  doi     = {10.3390/fi17080343}
+}
+@misc{li2025survey,
+  author       = {Li, Mohan and Gjoreski, Martin and Barbiero, Pietro and Slapni{\v{c}}ar, Ga{\v{s}}per and Lu{\v{s}}trek, Mitja and Lane, Nicholas D. and Langheinrich, Marc},
+  title        = {A Survey on Federated Learning in Human Sensing},
+  howpublished = {arXiv:2501.04000},
+  year         = {2025}
+}
+@article{grataloup2024systematic,
+  author  = {Grataloup, Albin and Kurpicz-Briki, Mascha},
+  title   = {A systematic survey on the application of federated learning in mental state detection and human activity recognition},
+  journal = {Frontiers in Digital Health},
+  volume  = {6},
+  pages   = {1495999},
+  year    = {2024},
+  doi     = {10.3389/fdgth.2024.1495999}
+}
+@inproceedings{woisetschlaeger2024fledge,
+  author    = {Woisetschl{\"a}ger, Herbert and Erben, Alexander and Mayer, Ruben and Wang, Shiqiang and Jacobsen, Hans-Arno},
+  title     = {{FLEdge}: Benchmarking Federated Learning Applications in Edge Computing Systems},
+  booktitle = {Proc. 25th Int. Middleware Conf.},
+  publisher = {ACM},
+  year      = {2024},
+  doi       = {10.1145/3652892.3700751}
+}
+@misc{sasindran2023edfed,
+  author       = {Sasindran, Zitha and Yelchuri, Harsha and Prabhakar, T. V.},
+  title        = {{Ed-Fed}: A generic federated learning framework with resource-aware client selection for edge devices},
+  howpublished = {arXiv:2307.07199},
+  year         = {2023}
+}
+@article{imteaj2022survey,
+  author  = {Imteaj, Ahmed and Thakker, Urmish and Wang, Shiqiang and Li, Jian and Amini, M. Hadi},
+  title   = {A Survey on Federated Learning for Resource-Constrained {IoT} Devices},
+  journal = {IEEE Internet of Things Journal},
+  volume  = {9},
+  number  = {1},
+  pages   = {1--24},
+  year    = {2022},
+  doi     = {10.1109/JIOT.2021.3095077}
+}
+@article{hayajneh2024tinyml,
+  author  = {Hayajneh, Ali M. and Hafeez, Maryam and Zaidi, Syed Ali Raza and McLernon, Des},
+  title   = {{TinyML} Empowered Transfer Learning on the Edge},
+  journal = {IEEE Open J. Commun. Soc.},
+  volume  = {5},
+  pages   = {1656--1670},
+  year    = {2024},
+  doi     = {10.1109/OJCOMS.2024.3373177}
+}
+
+@misc{zandberg2024cbor,
+  author       = {Zandberg, Koen and Gulati, Mayank and Wunder, Gerhard and Baccelli, Emmanuel},
+  title        = {Model {CBOR} Serialization for Federated Learning on Constrained Devices},
+  howpublished = {arXiv:2401.14056},
+  year         = {2024},
+}
+
+@misc{bozic2024colext,
+  author       = {Bo{\v{z}}i{\v{c}}, Janez and Faustino, Am{\^a}ndio R. and Radovi{\'c}, Boris and Canini, Marco and Pejovi{\'c}, Veljko},
+  title        = {{COLEXT}: A Real-World Testbed for Resource-Efficient Federated Learning},
+  howpublished = {arXiv:2407.14154},
+  year         = {2024}
+}

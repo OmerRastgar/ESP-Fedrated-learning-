@@ -1,0 +1,602 @@
+﻿% =====================================================================
+% FedEdge-HAR -- framework paper (separate from ../paper)
+% IEEE format (IEEEtran, journal mode).
+%
+% PLACEHOLDER TAGS (each says WHERE the info will come from)
+%   [TECH-PAPER]  (blue)    -- from the ESP32 FL technical paper
+%   [CODE]        (green)   -- from the firmware / server code base
+%   [LIT]         (purple)  -- from the literature review (RAG extraction)
+%   [MEASURE]     (red)     -- needs a new experiment or measurement
+%   [WRITE]       (orange)  -- author text, no external source needed
+%   [DECIDE]      (teal)    -- open decision
+%   [VERIFY]      (gray)    -- check before it goes in
+% Set \showphfalse to hide all placeholders.
+% Master list of every item: NEEDED_INFO.md
+% =====================================================================
+\documentclass[journal]{IEEEtran}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{booktabs}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+\newif\ifshowph
+\showphtrue
+
+\definecolor{phtp}{HTML}{1565C0}
+\definecolor{phcode}{HTML}{2E7D32}
+\definecolor{phlit}{HTML}{6A1B9A}
+\definecolor{phmeas}{HTML}{C62828}
+\definecolor{phwrite}{HTML}{E65100}
+\definecolor{phdecide}{HTML}{00796B}
+\definecolor{phverify}{HTML}{616161}
+
+\newcommand{\phx}[3]{\ifshowph{\color{#1}\textbf{[#2:}\ #3\textbf{]}}\fi}
+\newcommand{\tp}[1]{\phx{phtp}{TECH-PAPER}{#1}}
+\newcommand{\code}[1]{\phx{phcode}{CODE}{#1}}
+\newcommand{\lit}[1]{\phx{phlit}{LIT}{#1}}
+\newcommand{\measure}[1]{\phx{phmeas}{MEASURE}{#1}}
+\newcommand{\wtxt}[1]{\phx{phwrite}{WRITE}{#1}}
+\newcommand{\decide}[1]{\phx{phdecide}{DECIDE}{#1}}
+\newcommand{\verify}[1]{\phx{phverify}{VERIFY}{#1}}
+% placeholder table cell, and placeholder figure box
+\newcommand{\cell}[1]{\ifshowph{\color{phmeas}\scriptsize\textbf{[#1]}}\fi}
+\newcommand{\tabsetup}{\footnotesize\setlength{\tabcolsep}{2.5pt}}
+\newcommand{\figph}[2]{\fbox{\parbox{0.9\columnwidth}{\centering\vspace{1.2em}\ifshowph{\color{phtp}\textbf{[FIGURE: #1]}}\\{\small #2}\fi\vspace{1.2em}}}}
+
+\begin{document}
+
+\title{FedEdge-HAR: A Real-Time, RTOS-Driven Federated Learning Framework for Privacy-Preserving Human Activity Recognition on Constrained IoT Nodes}
+
+\author{\IEEEauthorblockN{\wtxt{author names}}
+\IEEEauthorblockA{\wtxt{affiliations, emails; replace ``Project Engineering Team''}}}
+
+\maketitle
+
+% =====================================================================
+\begin{abstract}
+\wtxt{150--250 words, no citations, written last. Fixed order: (1) problem: HAR on wearables needs privacy and low latency; (2) gap: FL on MCUs, RTOS inference and FL-HAR are studied separately; (3) approach: FedEdge-HAR, FreeRTOS task design co-scheduling sensing, inference, training and communication on ESP32 with FedAvg; (4) setup: datasets, number of clients; (5) results: accuracy vs.\ centralised, jitter/deadline-miss numbers, memory, energy, bytes per round; (6) privacy outcome; (7) limitation. Every number must come from Section~\ref{sec:results}.}
+\end{abstract}
+
+\begin{IEEEkeywords}
+federated learning, human activity recognition, FreeRTOS, ESP32, on-device training, TinyML, real-time systems, privacy, humanoid robotics
+\end{IEEEkeywords}
+
+% =====================================================================
+\section{Introduction}
+\label{sec:intro}
+\noindent\textit{Paragraph 1 -- Motivation.}
+Federated learning (FL) lets edge devices collaboratively train a shared model by exchanging only model weights, never raw data~\cite{mcmahan2017}. This is attractive for wearable and ambient inertial sensing. Realising it on a microcontroller unit (MCU) such as the ESP32, however, is a systems problem: the device has kilobytes of RAM, no operating system beyond a real-time scheduler, and no mature on-device autodiff library, even though the underlying algorithm (FedAvg) is well understood.
+Human activity recognition (HAR), the task of classifying what a person is doing from body-worn inertial sensors, supports healthcare monitoring, fitness tracking, fall detection and smart environments~\cite{aouedi2024federated,sacco2026tcp}, yet the activity data it relies on are personal and sensitive, and body-worn sensor data expose users to privacy risk if accessed by malicious actors~\cite{sacco2026tcp,chen2024private}.
+
+\noindent\textit{Paragraph 1b -- Application driver.}
+A further driver is robotics. Humanoid robots are increasingly trained with large learning models on recordings of people performing real tasks, including workers in factories. \lit{citations for LLM/VLM-driven humanoid robot training from human demonstration and company deployments; none in the knowledge base yet} Those workers have a right to privacy, so motion data should be learned from without being pooled. Federated learning on the sensing node itself keeps the raw motion on the worker's device and shares only model updates. This paper builds the first, localised step: a single-sensor HAR node that learns federatedly under real-time constraints on an MCU, validated on one node and then on a small group of nodes. Extending it to multiple nodes that estimate joint kinematics and classify detailed kinematic activity, as a route to privacy-respecting kinematic pre-training for humanoid robots, is our future work (Section~\ref{sec:discussion}). We do not claim in this paper that the resulting models transfer to humanoid control.
+
+\noindent\textit{Paragraph 2 -- Challenge.}
+\wtxt{three simultaneous demands on one MCU: periodic sensing/inference with deadlines, local training, Wi-Fi communication. Why naive firmware breaks real-time behaviour.}
+
+\noindent\textit{Paragraph 3 -- Gap.}
+Prior work addresses these demands separately. FL for HAR is studied mainly in simulation or on smartphones~\cite{aouedi2024federated,ting2025convscalenet}. FL on microcontrollers has been demonstrated for non-HAR tasks without a real-time operating system (RTOS)~\cite{llisterri2022device}. Real-time HAR under FreeRTOS on an ESP32-class device has been shown for inference only~\cite{schlonsak2025no}, and on-device HAR learning on MCUs has been shown without federation~\cite{kang2024device}. In the surveyed literature, no single work combines FL, HAR and RTOS-based real-time evaluation on a microcontroller.
+\decide{Kalabakov et al.\ and FEDge-HAR are not in the knowledge base (confirmed); obtain and read them directly, or drop Kalabakov}
+\verify{differentiation from FEDge-HAR (Rehman et al., IEEE IoT-J 2024): read that paper before writing this paragraph}
+
+\noindent\textit{Paragraph 4 -- Approach.}
+\wtxt{one-paragraph overview of FedEdge-HAR: nodes, server, task architecture, FL protocol.}
+
+\noindent\textit{Contributions.} The contributions of this paper are:
+\begin{enumerate}
+\item \wtxt{C1: RTOS task architecture co-scheduling sensing, inference, training and communication on a dual-core ESP32.}
+\item \wtxt{C2: an on-device FedAvg pipeline with server state machine and verified aggregation.}
+\item \wtxt{C3: measured real-time behaviour (jitter, deadline misses, skipped inference).}
+\item \wtxt{C4: HAR accuracy under non-IID partitions vs.\ centralised and local-only baselines.}
+\item \wtxt{C5: memory, energy and communication costs on the device.}
+\item \decide{C6: a defence-in-depth privacy design (TLS, clipping with noise, secure aggregation, bias removal) with measured overhead against an unprotected baseline, only if Section~\ref{sec:privacy} is completed.}
+\end{enumerate}
+
+\noindent\textit{Roadmap.} \wtxt{one sentence per section; must match the numbering below (II Related Work, III Problem Formulation, IV System Design, V Implementation, VI Experimental Setup, VII Results, VIII Privacy Evaluation, IX Discussion, X Conclusion).}
+
+% =====================================================================
+\section{Related Work}
+\label{sec:related}
+\subsection{Federated Learning for HAR}
+Surveys by Aouedi et al.~\cite{aouedi2024federated}, Li et al.~\cite{li2025survey} and Grataloup and Kurpicz-Briki~\cite{grataloup2024systematic} cover FL for HAR and human sensing, including model architectures, FedAvg-style optimisers, and privacy concerns. Aouedi et al.\ note that FL's privacy benefit is limited when training on low-power, low-compute devices such as wearable sensors. Most primary FL-HAR studies are simulations on smartphone-class data: Conv-ScaleNet~\cite{ting2025convscalenet} reports F1 of 98.65\% on WISDM and 96.41\% on UCI-HAR with FedAvg over 36 and 30 clients, and Haseeb et al.~\cite{haseeb2026efficient} combine pruning and float16 quantisation with per-client fine-tuning over 30 simulated clients (global F1 0.67, personalised 0.99). TCP-HAR~\cite{sacco2026tcp} applies FedAvg with transfer learning and quantisation on Android devices. None of these runs on microcontroller-class hardware or evaluates RTOS scheduling.
+\lit{verify each reported number against the source paper before submission}
+\subsection{FL and On-Device Training on Microcontrollers}
+Llisterri Gim\'enez et al.~\cite{llisterri2022device} train a 16{,}353-parameter dense network with FedAvg on three Arduino Nano 33 BLE Sense boards for keyword spotting; the model occupies 210~KB of SRAM, and transferring it over USB serial takes about 1.8~s up and 5.5~s down, which they identify as a significant overhead. TinyFedTL~\cite{kopparapu2021tinyfedtl} trains only the final layer on top of a pre-trained feature extractor, communicating over serial; TIFeD~\cite{colombo2023tifed} uses integer-only training with direct feedback alignment; and Tanovi\'c and Mezei~\cite{tanovic2025lightweight} run FedAvg autoencoders on ten ESP32-CAM devices for digit anomaly detection, reporting training times from 727~s to 12{,}618~s and training RAM from 104~KB to 482~KB depending on the model. TinyCFL~\cite{ibrar2025crossmodal} applies cross-modal federated learning with microcontroller clients to a fall-detection dataset (F1 92.81\% on sensor data) and does not use an RTOS; its prototype supports at most four simultaneous client streams. \verify{which device runs the model and training in TinyCFL (Arduino Nano 33 BLE Sense with IMU, ESP32 as gateway, or ESP32 as client), the model size, and whether the link is BLE or Wi-Fi; the RAG extraction and the authors' reading of the paper disagree}
+\verify{Table~IV of TinyCFL labels the current and power as mAh and mWh; we interpret them as mA and mW} Single-device on-device learning for HAR has been shown on Cortex-M and RISC-V parts: transfer learning and few-shot personalisation~\cite{kang2024device,kang2025bridging,hayajneh2024tinyml}, task learning~\cite{shalby2025dendron}, and full backpropagation on an STM32~\cite{craighero2023device}, with online learning shown by TinyOL~\cite{ren2021tinyol}. These works train on one device, with no federated aggregation. Larger-scale FL benchmarks and testbeds target single-board computers rather than MCUs~\cite{woisetschlaeger2024fledge,sasindran2023edfed,bozic2024colext}; resource-constrained FL is surveyed in~\cite{imteaj2022survey}.
+\subsection{RTOS and Real-Time TinyML}
+The closest real-time HAR work is Schlonsak et al.~\cite{schlonsak2025no}, a smart-insole system on a dual-core ESP32-S3 running a quantised 1D-CNN under FreeRTOS with separate sensor, model and BLE tasks. A 20~Hz sensor task on core~0 feeds a queue, a model task on core~1 runs inference once 10 frames (0.5~s) have accumulated, and a BLE task is event-driven. They report sensor-sampling jitter below 2~ms over two hours without a missed sample, 54~ms inference, about 555~ms worst-case end-to-end latency, 86~KB RAM, 304~KB flash and 92.8\% leave-one-subject-out accuracy, but the system only infers: weights are fixed, with no on-device training and no FL. All other MCU training and FL sources we reviewed (e.g.~\cite{llisterri2022device,kopparapu2021tinyfedtl,ren2021tinyol,colombo2023tifed,kang2024device,ibrar2025crossmodal,tanovic2025lightweight}) run without an RTOS. This establishes the jitter and worst-case-latency style of reporting that we adopt, and the gap that FedEdge-HAR targets: real-time behaviour while training and communicating.
+\lit{only one RTOS-based source exists in the knowledge base; a broader search would strengthen this subsection}
+\subsection{Privacy Attacks on Federated HAR}
+Bock et al.~\cite{bock2025label} show that gradient-based label-leakage attacks recover label information from federated inertial HAR updates: on untrained models the best attack reaches about 97\% class accuracy on WEAR and 81\% on Wetlab, and bias-based attacks exceed 90\% class accuracy under sequential sampling and stay above 60--70\% even with noise. Local differential privacy (clipping plus Gaussian noise) reduces but does not eliminate the leakage; label-presence recall stayed above 50\% in their setting. Because bias-based attacks consistently outperformed weight-based ones, they suggest training HAR models without bias terms as a practical defence. Chen et al.~\cite{chen2024private} mount membership inference against federated HAR across five datasets, with up to 92.15\% attack accuracy and 93.68\% recall on HARTH; $L_2$ regularisation and dropout partly mitigate it.
+FLEdge~\cite{woisetschlaeger2024fledge} evaluates user-level differential privacy under client dropouts, but on non-HAR workloads and edge SBCs. None of these attack or defend a microcontroller-resident FL-HAR system.
+\subsection{Metrics Reported in the Literature}
+To compare results, we tabulated which of our metrics each reviewed work reports (Table~\ref{tab:litmetrics}). Accuracy or F1 is reported by almost all works, but on different datasets and protocols, so values are comparable only for the same dataset and validation scheme. Latency, memory and energy are reported mostly by the MCU papers, and jitter and worst-case latency only by Schlonsak et al.~\cite{schlonsak2025no}. Communication cost and privacy are rarely reported together with device overhead. Several caveats limit direct comparison. (i) \emph{Validation:} Conv-ScaleNet~\cite{ting2025convscalenet} uses a 65/25/10 window-level split in which the same participant appears in training, validation and test, whereas Schlonsak et al.~\cite{schlonsak2025no} and Bock et al.~\cite{bock2025label} use leave-one-subject-out; Haseeb et al.~\cite{haseeb2026efficient} evaluate each personalised model on a per-client 80/20 split. Their F1 values are therefore not subject-independent and should not be set directly against a leave-one-subject-out result. (ii) \emph{Energy:} Schlonsak et al.\ report a mean whole-system current of 152.48~mA at 3.3~V measured with a Nordic PPK2 with BLE active, Ibrar et al.~\cite{ibrar2025crossmodal} report 85.09~mA and 425.67~mW measured with an INA219 on an ESP32 board, but the role of that board (client or gateway) is unverified, and Craighero et al.~\cite{craighero2023device} report 2.65--2.68~mW on an STM32 board; neither is yet a like-for-like comparison with our ESP32 training node. (iii) \emph{Definitions:} none of the reviewed MCU papers defines jitter, deadline miss or worst-case time formally; Schlonsak et al.\ report that sensor-loop jitter stayed within 2~ms with no missed 20~Hz sample over two hours and derive a worst-case latency of about 555~ms as the sum of the window, inference time and queue overhead. We therefore define these terms explicitly (Section~\ref{sec:setup}).
+\wtxt{add rows after the remaining literature numbers are verified}
+
+\begin{table}[t]
+\caption{Metric families reported by reviewed work (Fam.: primary family, L learning, D device, R real-time, PQ quantitative privacy; \checkmark: reported; --: not reported; Q: quantitative privacy result; q: qualitative statement only).}
+\label{tab:litmetrics}
+\centering
+\tabsetup\begin{tabular}{lccccccc}
+\toprule
+ & & Learn. & \multicolumn{3}{c}{Device} & RT & Priv. \\
+Work & Fam. & Acc. & Lat. & Mem. & En. & Jit. & Q/q \\
+\midrule
+Llisterri~\cite{llisterri2022device} & D & -- & \checkmark & \checkmark & -- & -- & -- \\
+TinyFedTL~\cite{kopparapu2021tinyfedtl} & D & \checkmark & -- & \checkmark & -- & -- & q \\
+TinyCFL~\cite{ibrar2025crossmodal} & D & \checkmark & \checkmark & \checkmark & \checkmark & -- & q \\
+Tanovi\'c~\cite{tanovic2025lightweight} & D & \checkmark & \checkmark & \checkmark & -- & -- & q \\
+Schlonsak~\cite{schlonsak2025no} & R & \checkmark & \checkmark & \checkmark & \checkmark & \checkmark & -- \\
+Ting~\cite{ting2025convscalenet} & L & \checkmark & -- & -- & -- & -- & -- \\
+Bock~\cite{bock2025label} & PQ & -- & -- & -- & -- & -- & Q \\
+Chen~\cite{chen2024private} & PQ & -- & -- & -- & -- & -- & Q \\
+\textbf{This work} & all & \checkmark & \checkmark & \checkmark & \checkmark & \checkmark & Q \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:peers} lists the numeric values that peers on microcontrollers report for the metrics we measure; these are the only like-for-like targets we found, since Schlonsak et al.\ do no on-device training.
+
+\begin{table}[t]
+\caption{Reported values of on-device training work, as targets for our measurements (all values from the cited papers; boards differ, see text).}
+\label{tab:peers}
+\centering
+\tabsetup\begin{tabular}{@{}p{1.45cm}p{1.75cm}p{2.75cm}p{0.9cm}@{}}
+\toprule
+Metric & Work & Reported & Ours \\
+\midrule
+Update time per sample & Kang~\cite{kang2024device} & 1.93~ms (STM32F7, dense layer only) & \cell{ms} \\
+Inference per sample & Kang~\cite{kang2024device} & 39.76~ms (STM32F7) & \cell{ms} \\
+Energy per update & Kang~\cite{kang2024device} & 1346~$\mu$J (STM32F7) & \cell{$\mu$J} \\
+Time per 120-sample run & Llisterri~\cite{llisterri2022device} & 309~s (no FL) to 1253~s (120 rounds) & \cell{s} \\
+Round time & Llisterri~\cite{llisterri2022device} & 7.12--8.55~s for 1--3 clients & \cell{s} \\
+Bytes per round & Llisterri~\cite{llisterri2022device} & 130~kB per client (65~kB model) & \cell{B} \\
+Upload / download & Llisterri~\cite{llisterri2022device} & 1.8~s / 5.5~s & \cell{s} \\
+Clients / rounds & Ibrar~\cite{ibrar2025crossmodal} & 4 / 150 & 2 / 5 \\
+Full backprop per batch & Craighero~\cite{craighero2023device} & 7.9--48.1~s (CNN, 80~MHz) & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\verify{Ibrar quote of 0.250~ms Wi-Fi transmission at 660~mW looks too short for a parameter upload and is left out; supply voltage is not stated in the paper (the ratio 425.67~mW/85.09~mA suggests 5~V, derived by us); Craighero's 2.65~mW is not consistent with a whole-board measurement and is left out; Kang's update latency covers the dense layer only}
+\verify{checkmarks come from the RAG extractions; Llisterri bytes is the model size and transfer time, TinyFedTL bytes is the 2{,}056-byte update, and Bock/Chen report attack results on non-MCU simulations}
+\decide{to make accuracy comparable, also run our model with leave-one-subject-out on the same public datasets as Conv-ScaleNet and Haseeb et al.\ (WISDM, UCI-HAR) in the host-side simulator}
+
+\subsection{Positioning}
+Table~\ref{tab:related} summarises the gap (columns: FL on MCU hardware, RTOS task design, HAR task, deadline/latency evaluation, privacy evaluation). In the surveyed literature we found no work that combines federated learning, HAR and RTOS-based real-time evaluation on a microcontroller. \wtxt{finalise after the FEDge-HAR (Rehman et al.) and Kalabakov et al.\ comparison; neither was in the knowledge base}
+\verify{claim is limited to the surveyed knowledge base; run a broader literature search before stating ``no prior work'' in the submitted paper}
+
+\begin{table}[t]
+\caption{Comparison with related work (\checkmark: addressed; --: not found).}
+\label{tab:related}
+\centering
+\tabsetup\begin{tabular}{lccccc}
+\toprule
+Work & MCU FL & RTOS & HAR & RT eval. & Privacy \\
+\midrule
+Llisterri~\cite{llisterri2022device} & \checkmark & -- & -- & -- & -- \\
+TinyFedTL~\cite{kopparapu2021tinyfedtl} & \checkmark & -- & -- & -- & \checkmark \\
+TinyCFL~\cite{ibrar2025crossmodal} & \checkmark & -- & \checkmark & -- & \checkmark \\
+Schlonsak~\cite{schlonsak2025no} & -- & \checkmark & \checkmark & \checkmark & -- \\
+Kang~\cite{kang2024device} & -- & -- & \checkmark & -- & -- \\
+Bock~\cite{bock2025label} & -- & -- & \checkmark & -- & \checkmark \\
+\textbf{This work} & \checkmark & \checkmark & \checkmark & \cell{MEASURE} & \cell{DECIDE} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% =====================================================================
+\section{Problem Formulation and Threat Model}
+\label{sec:problem}
+\subsection{System Model}
+$N$ resource-constrained nodes, each an ESP32 with an inertial measurement unit (IMU), connect over Wi-Fi to one aggregation server. Node $i$ holds a private dataset $\mathcal{D}_i$ with $n_i=|\mathcal{D}_i|$ samples and model parameters $\mathbf{w}\in\mathbb{R}^{d}$. In each round the server broadcasts $\mathbf{w}^t$, nodes train locally and return $\mathbf{w}_i^{t+1}$, and the server aggregates by federated averaging,
+\begin{equation}
+\mathbf{w}^{t+1}=\sum_{i=1}^{N}\frac{n_i}{n}\,\mathbf{w}_i^{t+1},\qquad n=\sum_{i=1}^{N}n_i.
+\end{equation}
+The server implements exactly this sample-count weighting (\texttt{federated\_average} in \texttt{fl\_server.py}). Clients deliberately do not train in parallel: the server orders the registered clients and instructs one at a time to train and upload, and averages only after the last client of the round has submitted. This sequential design isolates each client's training so that its effect on that node's performance can be observed; a concurrent-training mode is a planned extension. \decide{state in the paper whether concurrent client training will be implemented and evaluated}
+
+\subsection{Real-Time Requirement}
+Each node must (i) sample at period $T_s$ with bounded jitter, (ii) complete every inference within $T_{inf}$, and (iii) keep (i) and (ii) while training and Wi-Fi run.
+In the current firmware, inference runs every $T_{inf}=500$~ms and training-time sensor sampling uses $T_s=200$~ms, both implemented with \texttt{vTaskDelay} rather than a drift-free periodic delay; the inference task also reads the sensor itself.
+\decide{jitter bound and deadline definition, set from the planned SensorTask design}
+
+\subsection{Threat Model}
+We consider an honest-but-curious server that sees every uploaded parameter vector, and a passive eavesdropper on the Wi-Fi link. In the target deployment the server belongs to the party that trains the robot (the employer or robot developer), so the curious server is that party itself and the workers are the data owners. Malicious clients, poisoning and physical attacks are out of scope.
+\decide{confirm adversary set; add poisoning only if evaluated}
+
+\subsection{Meaning of ``Privacy''}
+Here privacy means raw inertial samples never leave the node; only parameters are transmitted. The baseline prototype provides only this data-locality property, not a formal guarantee; the final system adds the defence layers of Section~\ref{sec:design}, evaluated one at a time. \decide{keep ``Privacy-Preserving'' in the title only if Section~\ref{sec:privacy} is completed; otherwise use ``data-local''}
+
+% =====================================================================
+\section{System Design}
+\label{sec:design}
+\subsection{Hardware and Architecture}
+Each node is a dual-core ESP32 with an MPU6050 six-axis accelerometer/gyroscope on I\textsuperscript{2}C (SDA GPIO~21, SCL GPIO~22, legacy I\textsuperscript{2}C driver)~\cite{mpu6050}. Nodes communicate over HTTP with a Python/Flask server that exposes \texttt{/register}, \texttt{/status}, \texttt{/model}, \texttt{/update}, \texttt{/verify\_weights}, \texttt{/download\_tflite} and \texttt{/dashboard}. The server runs the FL state machine, FedAvg aggregation, a loss-plot generator and a TFLite model generator (Fig.~\ref{fig:arch}).
+The documented target is an ``ESP32 Dev Module''; the MPU6050 is read at I\textsuperscript{2}C address 0x68 at 100~kHz. Each device carries a hard-coded client identifier, and the server address is compiled into the firmware. \code{exact ESP32 module (WROOM/WROVER, flash and PSRAM), Wi-Fi access point, server host hardware}
+\begin{figure}[t]
+\centering
+\input{figures/fig_arch}
+\caption{FedEdge-HAR architecture: nodes poll the Flask gateway, which schedules training, aggregates and serves models.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{RTOS Task Architecture}
+An earlier design used the Arduino \texttt{loop()}, which blocked completely during the roughly 10~s of local SGD, so the node stopped answering HTTP requests and froze inference. The firmware therefore runs three FreeRTOS tasks~\cite{freertos}. The \emph{Network} task (core~0, priority~5, 8~KB stack) owns Wi-Fi/HTTP, acts as the client state machine, polls the server, loads weights and dispatches commands. The \emph{Training} task (core~1, priority~3, 8~KB) waits on a command queue, samples the MPU6050, shuffles the dataset, runs local SGD epochs and returns updated weights to the Network task through a weight queue. The \emph{Inference} task (core~1, priority~4, 4~KB) runs every 500~ms and preempts training to keep classification live. Shared weight arrays are protected by \texttt{weight\_mutex} and the TFLite buffer by \texttt{tflite\_mutex}; cross-task signalling uses the queues and task notifications. Inference takes a mutex with zero timeout, so if training holds the weights it skips that cycle instead of blocking.
+Confirmed in code: sensor sampling for training runs inside the Training task (a loop of \texttt{read\_sensors} and a 200~ms \texttt{vTaskDelay}), the Inference task reads the sensor independently, and there is no dedicated sensor task.
+\wtxt{explain why a dedicated periodic SensorTask is added (sampling currently lives in TrainingTask) and its budget}
+
+\begin{table}[t]
+\caption{RTOS task budget (Dl.: deadline).}
+\label{tab:tasks}
+\centering
+\tabsetup\begin{tabular}{lccccc}
+\toprule
+Task & Core & Prio. & Stack & Period & Dl. \\
+\midrule
+Sensor (new) & \cell{CODE} & \cell{CODE} & \cell{CODE} & \cell{CODE} & \cell{MEASURE} \\
+Inference & 1 & 4 & 4~KB & 500~ms & \cell{MEASURE} \\
+Training & 1 & 3 & 8~KB & per round & \cell{MEASURE} \\
+Network & 0 & 5 & 8~KB & event & \cell{MEASURE} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\input{figures/fig_rtos}
+\caption{Task and synchronisation structure of the node firmware. Solid arrows are data flow, dashed arrows are signalling or non-blocking lock attempts. The Training task holds \texttt{weight\_mutex} for all local epochs; the Inference task takes it with timeout zero and skips the manual forward pass when it is held.}
+\label{fig:rtos}
+\end{figure*}
+
+In code, the Training task holds \texttt{weight\_mutex} for all ten local epochs, and the Inference task attempts the manual forward pass with \texttt{xSemaphoreTake(weight\_mutex, 0)}, skipping that pass if training holds the lock; the TFLite path is guarded by a separate \texttt{tflite\_mutex}. Inference and training genuinely run at the same time on a node in the first FL cycle: the first \texttt{train} notification releases the Inference task, which then keeps sampling every 500~ms (downloading and running the TFLite model and attempting the manual pass) while the Training task collects data and runs SGD. In later cycles, the Network task sends a reset notification on each \texttt{train} instruction, which makes the Inference task block until the node returns to inference mode, so that node's inference is suspended during its own training turn. Nodes that are waiting for their turn keep running inference throughout.
+\verify{confirm on hardware that inference runs during the first-cycle training turn, and decide whether the reset notification in later cycles is intended; a concurrent-training design (Sec.~\ref{sec:design}) would remove it}
+\measure{inference cycles skipped by the zero-timeout mutex per training turn, and the longest gap with no inference}
+
+\subsection{Model and On-Device Training}
+The classifier is a multilayer perceptron with layer sizes $9\!\to\!16\!\to\!8\!\to\!4$ and float32 weights. The parameter count is $(9\cdot16+16)+(16\cdot8+8)+(8\cdot4+4)=332$. An MLP was chosen over an RNN/LSTM because classification uses a single 9-dimensional snapshot rather than a temporal sequence. Int8 quantisation was deferred in favour of float32 so that the manual and TFLite inference paths remain numerically comparable. Local training uses SGD with cross-entropy loss.
+The nine inputs are accelerometer $x,y,z$ (raw counts divided by 16384, i.e.\ g at the $\pm2$~g range), gyroscope $x,y,z$ (raw divided by $131\cdot250$, i.e.\ the $\pm250^\circ$/s range normalised by 250), and three constant zeros; the effective input is six-dimensional. There is no windowing: each sample is a single instantaneous reading. Training is per-sample SGD (batch size one) with learning rate 0.01 for 10 epochs over 160 samples (40 per class), and the 160 samples are freshly collected on the device at the start of every training turn.
+Aggressive local SGD occasionally produced NaN gradients. Gradients are clipped to $[-1,1]$ and validated for NaN on both client and server; the server rejects a non-finite update with HTTP~400.
+Gradient clipping is applied element-wise to $[-1,1]$ on each gradient term in the backward pass; on non-finite weights the client skips the upload.
+\measure{NaN occurrence rate with and without clipping}
+\decide{class set: keep still/walking/shaking/tapping or switch to standard HAR classes}
+
+\subsection{FL Protocol and Server State Machine}
+The server is a five-state machine: \texttt{waiting\_for\_clients} $\to$ \texttt{training} $\to$ \texttt{aggregating} $\to$ \texttt{converged} $\to$ \texttt{cooldown} (Fig.~\ref{fig:fsm}). A round starts once at least \texttt{MIN\_CLIENTS} have registered. When all clients have submitted, \texttt{aggregate\_round()} runs FedAvg; the server then declares convergence if the loss falls below a threshold, a loss plateau is detected, or \texttt{MAX\_ROUNDS} is reached, and otherwise starts the next round. The first client poll after convergence sets the cooldown start time and sends the converged weights; when the remaining cooldown reaches zero the cycle counter increments, history is cleared, the converged weights are kept and a new cycle begins.
+In \texttt{fl\_server.py}, \texttt{MIN\_CLIENTS}${}=2$; convergence is declared when the mean last-epoch client loss falls below 0.01, or when relative improvement stays below 0.5\% for five consecutive rounds, or at \texttt{MAX\_ROUNDS}${}=5$; and the cooldown before the next cycle is 420~s. Round loss is the mean of each client's final-epoch loss. Client dropout is out of scope: the server requires at least two registered clients and assumes they stay available. There is no server-side timeout, so a client that fails to upload (for example after detecting non-finite weights) stalls the round.
+\verify{the module docstring says a 15-minute cooldown, but the code uses 420~s; confirm values used for the reported experiments}
+\begin{figure}[t]
+\centering
+\input{figures/fig_fsm}
+\caption{Server state machine for federated rounds.}
+\label{fig:fsm}
+\end{figure}
+Three defects dominated development of this protocol. First, the cooldown logic failed to transition on the first client poll after convergence; the fix triggers cooldown explicitly on that poll. Second, concurrent client polls could start new rounds before averaging had finished; a thread lock around aggregation and convergence checks resolved this race. Third, NaN gradients from local SGD are handled by the clipping and validation described above.
+
+\subsection{Gateway Roles and Protocol Pseudocode}
+\label{sec:pseudo}
+The Flask server acts as the gateway between the nodes and the learning process. It performs five roles: (i) \emph{registration and liveness}, recording each client and its last poll time; (ii) \emph{scheduling}, deciding which client trains and when; (iii) \emph{aggregation}, validating uploads and running FedAvg; (iv) \emph{model delivery}, serving global weights and a freshly generated TFLite model; and (v) \emph{verification}, checking that a node's weights match the global model. Nodes never receive pushes: they poll the server, which makes the server a pull-based gateway and keeps the nodes behind simple HTTP client code. Algorithms~\ref{alg:server}--\ref{alg:train} summarise the protocol as implemented.
+
+\begin{algorithm}[t]
+\caption{Server: round orchestration (gateway)}
+\label{alg:server}
+\footnotesize
+\begin{algorithmic}[1]
+\Require $\mathrm{MIN\_CLIENTS}$, $\mathrm{MAX\_ROUNDS}$, loss threshold $\tau$, plateau length $P$
+\State $\mathit{phase}\gets\textsc{waiting}$; $\mathcal{R}\gets\emptyset$; $t\gets 0$
+\Procedure{OnRegister}{$c$}
+  \State $\mathcal{R}\gets\mathcal{R}\cup\{c\}$
+  \If{$|\mathcal{R}|\ge\mathrm{MIN\_CLIENTS}$ and $\mathit{phase}=\textsc{waiting}$} \State \Call{StartRound}{} \EndIf
+\EndProcedure
+\Procedure{StartRound}{}
+  \State $t\gets t+1$; $\mathit{order}\gets\mathcal{R}$; $i\gets 0$; $U\gets\emptyset$; $\mathit{phase}\gets\textsc{training}$
+\EndProcedure
+\Procedure{OnStatus}{$c$} \Comment{client poll}
+  \If{$\mathit{phase}=\textsc{training}$}
+    \State reply $(\texttt{train},\mathbf{w})$ if $c=\mathit{order}[i]$, else $\texttt{wait}$
+  \ElsIf{$\mathit{phase}\in\{\textsc{converged},\textsc{cooldown}\}$}
+    \State reply $(\texttt{inference},\mathbf{w})$; start new cycle when cooldown expires
+  \Else \State reply $\texttt{wait}$ \EndIf
+\EndProcedure
+\Procedure{OnUpdate}{$c,\mathbf{w}_c,n_c,\ell_c$}
+  \State reject if $|\mathbf{w}_c|\neq d$ or non-finite (400), or $c\neq\mathit{order}[i]$ (409)
+  \State reshape $\mathbf{w}_c$ to $[W_1,b_1,W_2,b_2,W_3,b_3]$; $U\gets U\cup\{(\mathbf{w}_c,n_c)\}$; $i\gets i+1$
+  \If{$i=|\mathit{order}|$} \State \Call{Aggregate}{} \EndIf
+\EndProcedure
+\Procedure{Aggregate}{}
+  \State $\mathit{phase}\gets\textsc{aggregating}$; $\mathbf{w}\gets\sum_{(\mathbf{w}_c,n_c)\in U}\frac{n_c}{n}\mathbf{w}_c$
+  \State regenerate TFLite model from $\mathbf{w}$; $L_t\gets$ mean of clients' last-epoch loss
+  \If{$L_t<\tau$ or plateau of $P$ rounds or $t\ge\mathrm{MAX\_ROUNDS}$} \State $\mathit{phase}\gets\textsc{converged}$
+  \Else \State \Call{StartRound}{} \EndIf
+\EndProcedure
+\end{algorithmic}
+\end{algorithm}
+
+\begin{algorithm}[t]
+\caption{Client: Network task (core 0)}
+\label{alg:net}
+\footnotesize
+\begin{algorithmic}[1]
+\State register with server (retry every 3~s until success)
+\While{true}
+  \State $(\mathit{instr},\mathbf{w})\gets$ poll \texttt{/status}
+  \If{$\mathit{instr}=\texttt{train}$}
+    \State notify Inference task to reset; send $(\mathit{round},\mathbf{w})$ to Training task
+    \State wait up to 120~s for $(\mathbf{w}',n,\ell)$ from Training task
+    \State upload $(\mathbf{w}',n,\ell)$ to \texttt{/update} under \texttt{weight\_mutex}
+  \ElsIf{$\mathit{instr}=\texttt{inference}$}
+    \State load $\mathbf{w}$ under \texttt{weight\_mutex}
+    \If{first time in this cycle} \State verify weights with \texttt{/verify\_weights}; notify Inference task to start \EndIf
+  \Else \State sleep 3~s \EndIf
+  \State sleep 1~s
+\EndWhile
+\end{algorithmic}
+\end{algorithm}
+
+\begin{algorithm}[t]
+\caption{Client: Training turn and Inference task (core 1)}
+\label{alg:train}
+\footnotesize
+\begin{algorithmic}[1]
+\Procedure{TrainingTask}{} \Comment{priority 3}
+  \State wait for command $(\mathit{round},\mathbf{w})$; load $\mathbf{w}$
+  \For{each class $k=1..4$} \State collect 40 samples (read IMU, sleep 200~ms); wait 5~s \EndFor
+  \State shuffle samples; take \texttt{weight\_mutex}
+  \For{$e=1..10$} \State per-sample SGD ($\eta=0.01$, element-wise gradient clip $[-1,1]$); record loss $\ell_e$ \EndFor
+  \State release \texttt{weight\_mutex}
+  \If{any weight non-finite} \State abort without upload
+  \Else \State send $(\mathbf{w}',160,\ell)$ to Network task \EndIf
+\EndProcedure
+\Procedure{InferenceTask}{} \Comment{priority 4, every 500~ms}
+  \State read IMU; run TFLite forward pass
+  \If{\texttt{xSemaphoreTake(weight\_mutex, 0)}} \State run manual forward pass; release \EndIf \Comment{skipped while training}
+\EndProcedure
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Privacy Mechanism}
+The prototype used in the baseline experiments deliberately has no protection beyond data locality, so that the cost of each protection can be measured against it. The final system is designed as defence in depth, with the layers in Table~\ref{tab:defence} added one at a time. Transport encryption and encrypted storage keep third parties, and anyone who gains access to the network or the server's disk, from reading the updates and their labels, which would otherwise give an attacker tagged information about a specific worker. They do not protect against the server operator, because the operator decrypts the updates; that is the role of clipping with noise and of secure aggregation, which limit what the server learns from any single node. Removing the final-layer bias terms~\cite{bock2025label} reduces label leakage at the cost of 4 of the 332 parameters.
+
+\begin{table}[t]
+\caption{Planned defence layers and the overhead to be measured against the unprotected baseline.}
+\label{tab:defence}
+\centering
+\tabsetup\begin{tabular}{lll}
+\toprule
+Layer & Adversary addressed & Overhead to measure \\
+\midrule
+TLS transport & eavesdropper & handshake time, RAM, energy, bytes \\
+Encrypted storage & stolen server data & server-side cost \\
+Clipping + noise & curious server & accuracy, convergence rounds \\
+Secure aggregation & curious server & compute, bytes, extra rounds \\
+No final-layer bias & label leakage & accuracy \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two constraints apply to the later layers. Secure aggregation hides each update only inside a larger cohort: with two clients, each client can recover the other's update from the aggregate and its own. It also needs clients to submit together, whereas the prototype trains clients one at a time, so it requires a protocol change. \decide{confirm which layers are in the submitted system and which are evaluated only as future work}
+
+% =====================================================================
+\section{Implementation}
+\label{sec:impl}
+The firmware was migrated from the Arduino IDE to the official Espressif ESP-IDF~\cite{espidf} because the Arduino TFLite libraries were outdated and would not compile; this gave access to the maintained \texttt{esp-tflite-micro} component (v1.3.1)~\cite{esptflite,david2021}. The migration exposed four low-level defect classes:
+\begin{itemize}
+\item \emph{C++ name mangling:} the ESP-IDF linker expects a C entry point; \texttt{app\_main} is wrapped as \texttt{extern "C"}.
+\item \emph{Stack overflow (StoreProhibited):} 8~KB HTTP response buffers and 5~KB sensor matrices on task stacks caused crashes and were moved to statically allocated globals.
+\item \emph{DMA misalignment (LoadStoreAlignment):} buffers used for HTTP and weights are 4-byte aligned, and the 32~KB TFLite tensor arena is aligned to 32 bytes.
+\item \emph{HTTP body truncation:} \texttt{esp\_http\_client\_perform()} consumed the JSON body and returned 0 bytes to the application; it was replaced by a manual open/fetch-headers/read loop that captures the roughly 3~KB payload.
+\end{itemize}
+\verify{technical paper's Limitations section calls these ``four'' classes but Sec.~IV-E lists these four plus a TFLite FlatBuffer header check bug (tested ASCII 'T' instead of 0x1C); decide the count}
+The ESP-IDF client declares \texttt{espressif/esp-tflite-micro} at \texttt{\^{}1.3.1} (locked via \texttt{dependencies.lock}, which also pulls \texttt{esp-nn} 1.2.3); the development notes use ESP-IDF v6.0.2. The server needs Flask, requests and python-dotenv, plus TensorFlow for TFLite generation. Code: \url{https://github.com/OmerRastgar/ESP-Fedrated-learning-}. \code{pin the exact commit and TensorFlow version for the submitted paper}
+
+\subsection{Verification}
+Correctness is checked with two independently implemented inference engines: a hand-written C++ forward pass and a TFLite Micro interpreter. The server injects the FedAvg-aggregated weights into a Keras model, compiles a \texttt{.tflite} binary and serves it at \texttt{/download\_tflite}, so both engines consume the same aggregated weights. This exposed a latent defect: nodes upload a flat 332-float array, but the server's averaging function expected nested per-layer matrices, silently corrupting the global model; \texttt{/update} now reshapes the array before averaging. A second fix removed a temporary bias of $-0.0$f that had suppressed the untrained classes. After both fixes the two engines produced identical class probabilities on a shared input (both reported WALKING at 72.1\%). The manual pass measured about 70~$\mu$s against about 450~$\mu$s for TFLite Micro on this model. \verify{the repository's own notes report about 0.2~ms (manual) vs.\ 0.3~ms (TFLite); the firmware logs both latencies with \texttt{esp\_timer}, so re-measure over many runs and report mean and standard deviation}
+\verify{technical paper source text reads ``-00.0f''; confirm the intended constant in code}
+\measure{parity over many inputs: max and mean probability difference}
+\measure{direct FedAvg unit test against an independent reference: max absolute error}
+
+\subsection{Development Lessons}
+\decide{condense the seven-phase evolution story into a short subsection or appendix}
+The system was rebuilt seven times, each rebuild driven by a named limitation: monolithic Arduino sketch $\to$ modular headers; core FL protocol and server state machine; numerical modelling groundwork (float32 vs.\ int8); FreeRTOS multitasking; ESP-IDF migration; dual-engine verification; and finally a pivot to Edge Impulse as a centralised baseline.
+\tp{shorten to one paragraph or move to an appendix once the decision above is made}
+
+% =====================================================================
+\section{Experimental Setup}
+\label{sec:setup}
+\subsection{Testbed}
+The firmware supports any number of clients with unique identifiers; the server requires at least two. \code{exact boards, Wi-Fi router, server machine} \measure{number of physical vs.\ simulated clients used per experiment}
+
+\subsection{Datasets and Partitioning}
+Prototype data were collected on the ESP32 as 9-dimensional vectors sampled every 200~ms (5~Hz). Each activity (still, walking, shaking, tapping) was performed for 8~s per session with a transition delay between classes to avoid label contamination, giving 40 samples per class and 160 in total over four sessions. Labels were validated by manual video synchronisation, sensor drift was mitigated through calibration, and outliers were trimmed. The data are split 80/20 for training and validation.
+\verify{technical paper also cites 5-fold cross-validation and a held-out test set; state which split produced which number. The outlier-trimming percentage is garbled in the source (``top and bottom 5-\% ''); confirm}
+\measure{extend to public datasets (UCI-HAR, WISDM, MotionSense) and own ESP32 data from $\geq 10$ subjects, several sessions; 160 samples gives ${\sim}$32 validation samples, so one sample is ${\sim}$3 percentage points}
+\verify{window lengths vary between papers (MotionSense: 2~s/100 samples or 2.6~s/128 samples; overlap commonly 80\%); state the one we use}
+\decide{sampling rate: the prototype samples at 5~Hz, but a study cited by Shalby and Roveri finds 15--20~Hz sufficient for HAR and only about 1\% gain above 20~Hz, and every MCU HAR paper we reviewed uses 18--50~Hz. Raise the SensorTask to $\geq 20$~Hz or justify 5~Hz explicitly}
+\measure{non-IID partitions: Dirichlet $\alpha$ values or one subject per client}
+
+\begin{table}[t]
+\caption{Dataset and partition summary}
+\label{tab:dataset}
+\centering
+\tabsetup\begin{tabular}{lccccc}
+\toprule
+Dataset & Subj. & Cls. & Hz & Window & Split \\
+\midrule
+UCI-HAR & 30 & 6 & 50 & 2.56~s (128) & \cell{MEASURE} \\
+WISDM & 36 & 6 & 20 & 5~s (100) & \cell{MEASURE} \\
+MotionSense & 24 & 6 & 50 & 2~s (100) & \cell{MEASURE} \\
+Own (ESP32) & \cell{MEASURE} & 4 & 5 & snapshot & \cell{MEASURE} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Baselines and Metrics}
+Following common FL-HAR practice, FedAvg is weighted by client sample size~\cite{ting2025convscalenet,haseeb2026efficient}, clients correspond to subjects, and differences are tested with paired t-tests or Wilcoxon tests~\cite{ting2025convscalenet,haseeb2026efficient}; leave-one-subject-out evaluation is used in~\cite{bock2025label,schlonsak2025no}.
+Three learning baselines are compared throughout: centralised training on pooled data (upper bound), local-only training per client (lower bound), and FedAvg. Every experiment reports the same metric set, organised in the families of Table~\ref{tab:metrics}. The families follow the literature: federated-learning and HAR papers report accuracy, constrained-device papers report memory, energy and latency, real-time papers report jitter and worst-case latency, and privacy papers report either quantitative attack results or only a qualitative statement. A paper is compared only on the families it addresses (Table~\ref{tab:litmetrics}); a missing entry means not reported, not poor performance. These families match the evaluation dimensions used in the FL-HAR survey of Aouedi et al.~\cite{aouedi2024federated}: model accuracy, communication efficiency, system heterogeneity (our device and real-time families), and privacy and security. Because the reviewed literature gives no formal definitions, we define: \emph{sampling jitter} as the deviation of actual sampling instants from the nominal period; \emph{deadline miss} as a sample or inference that completes after its period; and \emph{worst-case latency} as the maximum observed value over the run (not an analytical bound). Following COLEXT~\cite{bozic2024colext}, time-to-accuracy and energy-to-accuracy may also be reported as composite metrics. Each result states the test conditions that affect comparability: board and clock, sampling rate, window, dataset, validation protocol and number of clients.
+
+\begin{table}[t]
+\caption{Evaluation metrics, grouped by metric family.}
+\label{tab:metrics}
+\centering
+\tabsetup\begin{tabular}{p{0.2\columnwidth}p{0.42\columnwidth}p{0.28\columnwidth}}
+\toprule
+Metric & Definition and unit & Instrument \\
+\midrule
+\multicolumn{3}{l}{\emph{Learning (FL-HAR)}} \\
+Accuracy, macro-F1 & test set, leave-one-subject-out, mean $\pm$ 95\% CI over $\geq 5$ seeds; per-class F1, confusion matrix & host evaluation \\
+Rounds to converge & rounds until loss $<$ threshold or within 1\% of final accuracy & server log \\
+\midrule
+\multicolumn{3}{l}{\emph{Constrained device}} \\
+Memory & peak and minimum-free heap, stack high-water mark, static RAM, flash (KB) & ESP-IDF APIs, map file \\
+Energy & mean current (mA) at stated supply and radio state; mJ per inference, J per round & PPK2 or INA219/226 \\
+Inference latency & mean ($\mu$s) & \texttt{esp\_timer} \\
+\midrule
+\multicolumn{3}{l}{\emph{Real-time}} \\
+Sampling jitter & mean, std, max deviation of the period (ms); missed samples (\%) & GPIO + logic analyser \\
+Worst-case latency & p99 and max inference latency ($\mu$s); skipped cycles per round & \texttt{esp\_timer} \\
+\midrule
+\multicolumn{3}{l}{\emph{Communication}} \\
+Bytes, round trip & bytes up/down per round; RTT median and p95 (ms); time per round (s) & server and device logs \\
+\midrule
+\multicolumn{3}{l}{\emph{Privacy: quantitative}} \\
+Attack success & label-leakage accuracy; membership-inference AUC and recall & attack scripts \\
+Defence cost & accuracy loss and device overhead of each defence & as above \\
+\midrule
+\multicolumn{3}{l}{\emph{Privacy: qualitative}} \\
+Statement & threat model, what leaves the device, mechanism (none, TLS, DP, secure aggregation), formal or not & fixed template \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\measure{fix the test conditions once (board, clock, supply voltage, Wi-Fi state, sampling rate, window) and reuse them for every configuration, including baseline vs.\ each defence layer}
+
+Following the incremental-firmware approach of Schlonsak et al.~\cite{schlonsak2025no}, who compare a sensing-only baseline, an RTOS-only build and an RTOS-plus-model build, all of the metrics above are measured for the configuration ladder of Table~\ref{tab:configs}, and the same ladder is extended with the defence layers of Table~\ref{tab:defence}. Each step is a separate firmware build, so its cost is the difference to the previous step.
+
+\begin{table}[t]
+\caption{Firmware configuration ladder measured for every metric.}
+\label{tab:configs}
+\centering
+\tabsetup\begin{tabular}{ll}
+\toprule
+Config & Contents \\
+\midrule
+C0 & sensing only, polling loop (bare-metal baseline) \\
+C1 & + FreeRTOS tasks and queues \\
+C2 & + on-device inference (manual and TFLite) \\
+C3 & + local training turn \\
+C4 & + Wi-Fi poll and weight upload (full FL) \\
+C5+ & + each defence layer (TLS, noise, secure aggregation) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\measure{run each configuration for the same 2~h continuous test as Schlonsak et al.\ (sampling jitter and missed samples), at 20~Hz and at the prototype's 5~Hz; measure energy with a power profiler over repeated 10~s windows and report mean and maximum current}
+\decide{measure on both the ESP32 dev module and an ESP32-S3 (the board used by Schlonsak et al.), or state clearly that boards differ}
+
+% =====================================================================
+\section{Results}
+\label{sec:results}
+\subsection{Accuracy and Convergence}
+In the prototype, federated training converged in approximately 15 rounds, with a 5--10\% loss reduction per round and accuracy plateauing after round~10. Round limits of 5 and 10 were both tried. \verify{the committed code caps a cycle at \texttt{MAX\_ROUNDS}${}=5$ (README: 10), so the ``${\sim}15$ rounds'' figure must be cumulative over several cycles or come from another configuration; report results for each cap (5 and 10) separately, with the number of clients (minimum two) and how accuracy was computed}
+Per-client turn time is dominated by data collection: 4 classes $\times$ 40 samples $\times$ 200~ms $=32$~s plus three 5~s class transitions, about 47~s before any SGD, and clients train one after another, so a two-client round lasts well over 100~s.
+\measure{centralised vs.\ local-only vs.\ FedAvg; mean $\pm$ CI over $\geq 5$ seeds; held-out subjects}
+\begin{figure}[t]
+\centering
+\figph{Accuracy and loss vs.\ FL round}{IID vs.\ non-IID}
+\caption{Convergence of FedAvg.}
+\label{fig:conv}
+\end{figure}
+\measure{per-class F1 and confusion matrix; client scaling; dropout recovery}
+
+\subsection{Real-Time Behaviour}
+Schlonsak et al.~\cite{schlonsak2025no} report sampling jitter below 2~ms and no missed samples over two hours at 20~Hz for an inference-only system; our measurements use the same metrics but with training and Wi-Fi active.
+\measure{sensing jitter with/without training; deadline-miss rate; skipped inference cycles; worst-case and 99th-percentile latency under training plus Wi-Fi; bare-metal vs.\ FreeRTOS; SensorTask vs.\ in-training sampling; training time per round}
+\begin{figure}[t]
+\centering
+\figph{Jitter distributions}{bare-metal vs.\ RTOS, training on/off}
+\caption{Sensing period jitter.}
+\label{fig:jitter}
+\end{figure}
+
+\subsection{Memory and Flash}
+\measure{peak heap, minimum free heap, stack high-water mark per task, static RAM and flash}
+\begin{table}[t]
+\caption{Memory breakdown}
+\label{tab:mem}
+\centering
+\tabsetup\begin{tabular}{lcc}
+\toprule
+Component & RAM (KB) & Flash (KB) \\
+\midrule
+Kernel / Wi-Fi stack & \cell{MEASURE} & \cell{MEASURE} \\
+TFLite arena & \cell{MEASURE} & \cell{MEASURE} \\
+Buffers and model & \cell{MEASURE} & \cell{MEASURE} \\
+\bottomrule
+\end{tabular}
+\end{table}
+The prototype reported, for the three inference paths, 1.3~KB RAM and 1~KB flash (manual), 33~KB and 3.5~KB (TFLite Micro), and 40~KB and 18~KB (Edge Impulse). During FL operation the device used about 2~KB stack, 10~KB heap and 15~KB static allocation.
+\verify{reconcile these figures: 1.3~KB manual RAM vs.\ 2/10/15~KB FL totals; state what each number covers}
+
+\subsection{Energy and Power}
+\measure{current trace across idle, sampling, inference, training, upload; energy per round and per inference}
+The prototype reported 85~mA (manual), 95~mA (TFLite Micro) and 90~mA (Edge Impulse) at inference.
+\verify{measurement instrument, supply and whether Wi-Fi was on are not stated in the technical paper}
+
+\subsection{Communication Cost}
+\measure{bytes per round, with and without quantisation; HTTP round-trip median and p95; reconnection time}
+Prototype measurements showed an average HTTP round-trip latency of about 120~ms, a weight upload/download payload of about 3~KB and a Wi-Fi reconnection time of about 2~s. \verify{no repetition count or distribution is given in the technical paper}
+For context, CBOR serialisation reduced a LeNet-5 update (about 45{,}000 parameters) to 24\% of its JSON size (177{,}738~B vs.\ 928{,}168~B)~\cite{zandberg2024cbor}; float16 quantisation plus pruning halved a 1D-CNN~\cite{haseeb2026efficient}. Our JSON payload of about 3~KB for 332 floats could be reduced the same way. \measure{measure CBOR or quantised payload on our updates}
+Communication security is not costed in the literature we reviewed: Zandberg et al.\ note that TCP/HTTPS places a heavy burden on constrained devices and TinyCFL uses SSL on its ESP32 (role to be verified), but neither reports handshake time, RAM or energy, and the surveys discuss secure aggregation and homomorphic encryption only qualitatively. \measure{measure TLS handshake time, RAM and energy on our ESP32 if HTTPS is adopted}
+
+\subsection{Centralised Baseline (Edge Impulse)}
+As a centralised alternative the project built an Edge Impulse variant~\cite{edgeimpulse}: the node uploads raw samples through a local Flask middleware (HTTP to HTTPS, HMAC-SHA256 request signing, \texttt{x-label} headers) to Edge Impulse cloud training, then downloads the TFLite deployment block, retraining every three minutes. The cloud-trained model reached 85\% validation accuracy, with under 1\% drop after int8 quantisation, against 82\% for the on-device paths. The two variants differ in what leaves the device (332 trained weights vs.\ raw samples), where training happens, and multi-device aggregation (FedAvg vs.\ independent devices).
+\verify{82\% vs.\ 85\% on 160 samples is within sampling noise; report confidence intervals}
+
+\begin{figure}[t]
+\centering
+\input{figures/fig_ei}
+\caption{What leaves the device: trained weights in the federated design versus raw samples in the centralised Edge Impulse variant.}
+\label{fig:ei}
+\end{figure}
+\measure{Edge Impulse on the same split; bytes of raw data vs.\ weights leaving the device}
+
+% =====================================================================
+\section{Privacy Evaluation}
+\label{sec:privacy}
+Prior work motivates this evaluation: label-leakage attacks recover labels from federated HAR gradients~\cite{bock2025label}, and membership inference reaches attack recall above 90\% on some datasets~\cite{chen2024private}. Our update vector is the full set of 332 parameters, including the final-layer biases that Bock et al.\ identify as the main source of bias-based leakage. For defence cost, Bock et al.\ combine Gaussian noise ($\sigma=0.1$) with $L_2$ clipping (norm 0.1) and still see label-presence recall above 50\% on sequential batches, while FLEdge~\cite{woisetschlaeger2024fledge} reports global accuracy falling from 0.75 to between 0.34 and 0.19 as the noise multiplier rises from 0 to 1.5. \wtxt{evaluate whether removing final-layer biases is viable for our model}
+The evaluation is staged. First, the unprotected baseline and each defence layer of Table~\ref{tab:defence} are compared on accuracy, convergence and device overhead. Membership-inference and reconstruction attacks are studied together with the choice of training algorithm, since their success depends on how the model is trained; that comparison is scheduled after the baseline. \measure{overhead of each layer against the baseline: accuracy, rounds to converge, time per round, RAM, energy, bytes}
+\measure{label-leakage attack on the 332-float updates, with and without each defence; attack success vs.\ noise scale}
+\decide{complete this section or remove it together with the privacy claim; membership inference and reconstruction deferred to the algorithm comparison}
+
+% =====================================================================
+\section{Discussion and Limitations}
+\label{sec:discussion}
+\wtxt{interpretation: what the real-time results mean for FL-on-MCU design; real-time vs.\ convergence trade-off}
+The prototype carries known technical debt: Wi-Fi credentials are hardcoded, communication uses unauthenticated plaintext HTTP, the Flask server runs in debug mode, all FL state is in volatile memory with no checkpointing, and disconnected (``zombie'') clients are never expired from the training queue. The firmware also relies on an artificial \texttt{while(1)} delay to keep \texttt{app\_main()} and its spawned tasks alive, since ESP-IDF tears down all tasks if \texttt{app\_main()} returns. Earlier-phase issues include stale-model serving during Edge Impulse builds, cooldown responses that omitted the current global weights, and a TFLite FlatBuffer header check that tested ASCII 'T' instead of 0x1C.
+\wtxt{threats to validity: dataset size, number of physical clients, sampling rate}
+\subsection{Future Work: Toward Kinematic Pre-training for Humanoid Robots}
+We started with HAR because it is localised: one sensor on one body segment and a small set of classes make it possible to validate the whole federated, real-time pipeline on a single node before adding more. The motivating application is kinematic pre-training for humanoid robots from data on workers, where the workers' privacy must be protected (Section~\ref{sec:intro}). Once one node works, the next steps are: (i) several nodes on different body segments, each estimating joint angles locally and classifying fine-grained kinematic activity; (ii) federated aggregation of those models, with time synchronisation across nodes; (iii) higher sampling rates and richer sensing than the 5~Hz, six-axis prototype, since joint-angle estimation needs both; and (iv) evaluating whether a federated motion encoder improves robot learning compared with centralised training. Privacy must also move beyond data locality: the literature shows that updates can leak labels and membership~\cite{bock2025label,chen2024private}, so differential privacy or secure aggregation, encrypted transport, and workplace consent and governance are prerequisites for any deployment on employees. \lit{literature on IMU-based joint angle / pose estimation and on learning humanoid motion from human data; not in the knowledge base yet}
+
+% =====================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+\wtxt{one paragraph; restate only what Section~\ref{sec:results} measured.}
+
+\section*{Acknowledgment}
+\wtxt{funding, support}
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}

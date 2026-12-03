@@ -1,0 +1,16 @@
+# Other projects living in this folder
+aldine/
+manual-repo/
+esp-fl-code/
+.vscode/
+
+# LaTeX build output (rebuild with build.ps1)
+*.aux
+*.log
+*.out
+*.blg
+*.bbl
+*.toc
+*.fls
+*.fdb_latexmk
+*.synctex.gz

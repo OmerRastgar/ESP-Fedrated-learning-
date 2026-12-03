@@ -1,0 +1,24 @@
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[x=1cm,y=1cm]
+\tikzset{b/.style={draw,rounded corners=1.5pt,align=center,font=\scriptsize,inner sep=2.5pt,minimum height=0.55cm,fill=white},
+ fr/.style={draw,rounded corners=2pt,fill=gray!10},
+ ar/.style={-{Stealth[length=4pt]},thick}}
+\node[fr,minimum width=8.4cm,minimum height=2.7cm] (srv) at (4.2,5.2) {};
+\node[font=\scriptsize\bfseries,anchor=north west] at (0.1,6.5) {FL server (Flask gateway)};
+\node[b] (ep) at (2.1,5.6) {REST endpoints};
+\node[b] (fsm) at (6.3,5.6) {FL state machine};
+\node[b] (avg) at (2.1,4.55) {FedAvg aggregation};
+\node[b] (tfl) at (6.3,4.55) {TFLite generator};
+\foreach \x/\n in {2.1/A,6.3/B}{
+ \node[fr,minimum width=4.0cm,minimum height=1.9cm] (n\n) at (\x,1.5) {};
+ \node[font=\scriptsize\bfseries,anchor=north] at (\x,2.4) {ESP32 node \n};
+ \node[b,minimum width=1.1cm] (net\n) at (\x-1.3,1.45) {Network\\core 0};
+ \node[b,minimum width=1.1cm] (trn\n) at (\x,1.45) {Training\\core 1};
+ \node[b,minimum width=1.1cm] (inf\n) at (\x+1.3,1.45) {Infer.\\core 1};
+ \node[b,minimum width=1.9cm] (imu\n) at (\x,-0.1) {MPU6050 (I\textsuperscript{2}C)};
+ \draw[ar] (imu\n.north) -- (trn\n.south);
+ \draw[ar] (imu\n.north east) -- (inf\n.south west);
+ \draw[ar,<->] (net\n.north) -- (\x-1.3,3.85);
+}
+\node[font=\scriptsize\itshape,fill=gray!10,inner sep=1pt] at (4.2,3.2) {HTTP: poll for instructions, upload weights};
+\end{tikzpicture}}

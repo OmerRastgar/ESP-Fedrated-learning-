@@ -1,0 +1,20 @@
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[x=1cm,y=1cm]
+\tikzset{b/.style={draw,rounded corners=2pt,align=center,font=\scriptsize,inner sep=2.5pt,minimum height=0.7cm,fill=white},
+ ar/.style={-{Stealth[length=4pt]},thick},
+ lb/.style={font=\tiny,align=center,fill=white,inner sep=1pt}}
+\node[font=\scriptsize\bfseries,anchor=west] at (0,2.5) {Federated (on-device training)};
+\node[b] (n1) at (0.9,1.5) {ESP32\\node};
+\node[b] (s1) at (4.2,1.5) {FL server\\FedAvg};
+\node[b] (g1) at (7.4,1.5) {global\\model};
+\draw[ar] (n1) -- (s1) node[lb,midway,above] {332 trained\\weights};
+\draw[ar] (s1) -- (g1);
+\draw[ar] (g1.south) -- ++(0,-0.45) -| (n1.south) node[lb,pos=0.25,below] {download};
+\node[font=\scriptsize\bfseries,anchor=west] at (0,-0.4) {Centralised (Edge Impulse)};
+\node[b] (n2) at (0.9,-1.4) {ESP32\\node};
+\node[b] (m2) at (3.5,-1.4) {local\\middleware};
+\node[b] (e2) at (6.3,-1.4) {Edge Impulse\\cloud training};
+\draw[ar] (n2) -- (m2) node[lb,midway,above] {raw\\samples};
+\draw[ar] (m2) -- (e2) node[lb,midway,above] {HTTPS,\\HMAC};
+\draw[ar] (e2.south) -- ++(0,-0.45) -| (n2.south) node[lb,pos=0.25,below] {TFLite model};
+\end{tikzpicture}}

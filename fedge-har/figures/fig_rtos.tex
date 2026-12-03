@@ -1,0 +1,43 @@
+\resizebox{0.95\textwidth}{!}{%
+\begin{tikzpicture}[x=1cm,y=1cm]
+\tikzset{b/.style={draw,rounded corners=2pt,align=center,font=\footnotesize,inner sep=3pt,minimum height=0.8cm,fill=white},
+ fr/.style={draw,rounded corners=3pt,fill=gray!10},
+ ar/.style={-{Stealth[length=5pt]},thick},
+ da/.style={-{Stealth[length=5pt]},thick,dashed},
+ lb/.style={font=\scriptsize,align=center,fill=white,inner sep=1pt},
+ sh/.style={draw,rounded corners=2pt,align=center,font=\footnotesize,inner sep=3pt,minimum height=0.7cm,fill=blue!6}}
+% Core 0
+\node[fr,minimum width=3.9cm,minimum height=4.6cm] (c0) at (1.9,1.9) {};
+\node[font=\footnotesize\bfseries,anchor=north] at (1.9,4.15) {Core 0 (PRO\_CPU)};
+\node[b,minimum width=3.2cm,minimum height=3.2cm] (net) at (1.9,1.7) {Network task\\priority 5, 8~KB\\Wi-Fi, HTTP,\\client state machine};
+% Core 1
+\node[fr,minimum width=3.9cm,minimum height=5.6cm] (c1) at (14.1,2.3) {};
+\node[font=\footnotesize\bfseries,anchor=north] at (14.1,5.05) {Core 1 (APP\_CPU)};
+\node[b,minimum width=3.3cm,minimum height=1.4cm] (inf) at (14.1,3.7) {Inference task\\priority 4, 4~KB, every 500~ms\\(also uses tflite\_mutex)};
+\node[sh,minimum width=3.0cm] (wm) at (14.1,2.1) {weight\_mutex};
+\node[b,minimum width=3.3cm,minimum height=1.1cm] (trn) at (14.1,0.55) {Training task\\priority 3, 8~KB\\sample 200~ms, SGD};
+% shared
+\node[sh] (tn) at (7.0,3.2) {task notification};
+\node[sh] (cq) at (7.0,0.9) {command\_queue};
+\node[sh] (wq) at (7.0,0.2) {weight\_queue};
+% external
+\node[b,minimum width=2.8cm] (srv) at (1.9,-1.4) {FL server (HTTP)};
+\node[b,minimum width=2.6cm] (imu) at (19.0,2.1) {MPU6050\\sensor};
+% network <-> server
+\draw[ar,<->] (net.south) -- (srv.north) node[lb,midway,right] {poll, upload};
+% notification lane (dashed)
+\draw[da] (3.5,3.2) -- (tn.west);
+\draw[da] (tn.east) -- (12.45,3.2) node[lb,pos=0.45,above] {start / reset};
+% command lane
+\draw[ar] (3.5,0.9) -- (cq.west);
+\draw[ar] (cq.east) -- (12.45,0.9) node[lb,pos=0.5,above] {train command (round, weights)};
+% weight lane
+\draw[ar] (12.45,0.2) -- (wq.east) node[lb,pos=0.5,above] {updated weights, losses};
+\draw[ar] (wq.west) -- (3.5,0.2);
+% mutex
+\draw[ar] (trn.north) -- (wm.south) node[lb,midway,right=2pt] {holds during SGD};
+\draw[da] (inf.south) -- (wm.north) node[lb,midway,left=2pt] {try-take, timeout 0\\(skip if held)};
+% sensor
+\draw[ar] (imu.west) -- ++(-1.0,0) |- (inf.east);
+\draw[ar] (imu.west) -- ++(-1.0,0) |- (trn.east);
+\end{tikzpicture}}

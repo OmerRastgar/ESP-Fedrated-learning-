@@ -1,0 +1,1342 @@
+% =====================================================================
+% A Configurable ESP32 IoT Toolkit for Undergraduate Prototyping
+% IEEE format (IEEEtran, journal mode).
+%
+% PLACEHOLDER SYSTEM
+%   Every outline item is kept as a coloured placeholder so nothing is lost
+%   while data is added.  Tags:
+%     NEED    (red)    -- content still to be produced (text, data, figure, table)
+%     REUSE   (blue)   -- take from the current paper (section noted)
+%     REWORK  (orange) -- existing material that must be rewritten
+%     VERIFY  (purple) -- check against the source before citing
+%     DECIDE  (teal)   -- open decision
+%     DONE    (green)  -- completed and checked; no further action needed
+%   When everything is filled in, set \showphfalse below (or delete the
+%   placeholders) to see the clean paper and check what is still missing.
+% =====================================================================
+\documentclass[journal]{IEEEtran}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\newcommand{\algorithmicevery}{every}
+\algdef{SE}[EVERY]{Every}{EndEvery}[1]{\algorithmicevery\ #1 ms\ \algorithmicdo}{\algorithmicend\ \algorithmicevery}
+\usepackage{xcolor}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+% ---------------------------------------------------------------------
+% Placeholder machinery
+% ---------------------------------------------------------------------
+\newif\ifshowph
+\newcounter{cNeed}\newcounter{cCell}\newcounter{cReuse}\newcounter{cRework}\newcounter{cVerify}\newcounter{cDecide}\newcounter{cDone}
+\newcommand{\totNeed}{0}\newcommand{\totCell}{0}\newcommand{\totReuse}{0}\newcommand{\totRework}{0}\newcommand{\totVerify}{0}\newcommand{\totDecide}{0}\newcommand{\totDone}{0}
+\makeatletter
+\AtEndDocument{\immediate\write\@auxout{\string\gdef\string\totNeed{\arabic{cNeed}}\string\gdef\string\totCell{\arabic{cCell}}\string\gdef\string\totReuse{\arabic{cReuse}}\string\gdef\string\totRework{\arabic{cRework}}\string\gdef\string\totVerify{\arabic{cVerify}}\string\gdef\string\totDecide{\arabic{cDecide}}\string\gdef\string\totDone{\arabic{cDone}}}}
+\makeatother
+\showphtrue   % <-- change to \showphfalse to hide ALL placeholders
+
+\definecolor{phneed}{HTML}{C62828}
+\definecolor{phreuse}{HTML}{1565C0}
+\definecolor{phrework}{HTML}{E65100}
+\definecolor{phverify}{HTML}{6A1B9A}
+\definecolor{phdecide}{HTML}{00796B}
+
+\newcommand{\phx}[3]{\ifshowph{\color{#1}\textbf{[#2:}\ #3\textbf{]}}\fi}
+\newcommand{\need}[2]{\ifshowph\stepcounter{cNeed}\fi\phx{phneed}{NEED -- #1}{#2}}
+\newcommand{\needc}{\ifshowph\stepcounter{cCell}{\color{phneed}\textbf{[NEED]}}\fi}
+\newcommand{\reuse}[1]{\ifshowph\stepcounter{cReuse}\fi\phx{phreuse}{REUSE}{#1}}
+\newcommand{\rework}[1]{\ifshowph\stepcounter{cRework}\fi\phx{phrework}{REWORK}{#1}}
+\newcommand{\verify}[1]{\ifshowph\stepcounter{cVerify}\fi\phx{phverify}{VERIFY}{#1}}
+\newcommand{\decide}[1]{\ifshowph\stepcounter{cDecide}\fi\phx{phdecide}{DECIDE}{#1}}
+\definecolor{phdone}{HTML}{2E7D32}
+\newcommand{\done}[1]{\ifshowph\stepcounter{cDone}{\color{phdone}\textbf{[DONE:}\ #1\textbf{]}}\fi}
+\newcommand{\addph}[1]{\ifshowph\stepcounter{cNeed}{\color{phdecide}\textbf{[#1]}}\fi}
+\newcommand{\blank}{\underline{\hspace{1.4em}}}
+
+% Figure placeholder: \figph{label}{caption}{what must go here}
+\newcommand{\figph}[3]{%
+  \begin{figure}[!t]
+    \centering
+    \fbox{\parbox[c][2.6cm][c]{0.9\columnwidth}{\centering\footnotesize #3}}
+    \caption{#2}\label{#1}
+  \end{figure}}
+% Wide variant for two-column width
+\newcommand{\figphwide}[3]{%
+  \begin{figure*}[!t]
+    \centering
+    \fbox{\parbox[c][3.2cm][c]{0.95\textwidth}{\centering\footnotesize #3}}
+    \caption{#2}\label{#1}
+  \end{figure*}}
+
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+% Currency key shown under every table that contains prices
+\newcommand{\fxkey}{\par\smallskip\raggedright\scriptsize\textit{Currency key:} all prices are in US dollars. Pakistani rupee prices are converted at Rs~276.5 per US\$ (the rate implied by the authors' two quoted prices). Euro prices from the literature are converted at US\$~1.15 per euro (approximate, from undated converter pages; to be fixed to a stated date). Prices quoted in dollars are as published.\par}
+
+\hyphenation{Mosquitto Node-RED painless-Mesh}
+
+\begin{document}
+
+\title{A Configurable ESP32 IoT Toolkit for Undergraduate Prototyping: Mesh Sensing with MQTT/CoAP/HTTP, Local, and AWS Cloud Back Ends}
+
+% [NEED - Authors]
+\author{%
+  \IEEEauthorblockN{\phx{phneed}{NEED -- Authors}{names}}
+  \IEEEauthorblockA{\phx{phneed}{NEED -- Affiliations}{affiliations, corresponding author, emails}}%
+  \thanks{\phx{phdecide}{DECIDE}{title: the working title names mesh sensing, the three protocols and the local and AWS back ends; decide whether to add the education focus}}%
+}
+
+\maketitle
+
+% =====================================================================
+\begin{abstract}
+\need{TEXT}{Write last. Target 200--250 words. Fill each slot:}
+\ifshowph
+\begin{enumerate}\color{phneed}\footnotesize
+  \item \textbf{Gap:} 1 sentence: undergraduate teams spend weeks on infrastructure before reaching their research question. (source: Sec.~I-A)
+  \item \textbf{What we built:} 1--2 sentences: ESP32 kit with painlessMesh sensing, MQTT/CoAP/HTTP transport, and on-prem and AWS.
+  \item \textbf{Cost:} \need{DATA}{cost per kit = US\$ \blank}
+  \item \textbf{Hardware and software stack:} 1--2 sentences. (source: Sec.~III-B and IV-A)
+  \item \textbf{Key results:} \need{DATA}{mesh delivery ratio \blank\,\%, median delay \blank\,ms, node count \blank, runtime \blank\,h}
+  \item \textbf{Educational outcome:} \need{DATA}{pilot result, e.g., time to first valid telemetry \blank\,min vs \blank\,min baseline}
+  \item \textbf{Contribution statement:} one honest sentence on scope: what is built and what is still to be evaluated
+\end{enumerate}
+\fi
+\end{abstract}
+
+\begin{IEEEkeywords}
+IoT, ESP32, painlessMesh, MQTT, CoAP, Node-RED, AWS IoT Core, embedded systems education, rapid prototyping, undergraduate research
+\end{IEEEkeywords}
+\verify{match target venue's keyword list}
+
+\ifshowph
+\bigskip\noindent\fbox{\parbox{0.94\columnwidth}{\footnotesize\textbf{Draft status (hidden by \texttt{\textbackslash showphfalse}).} This is a working draft sent for review of the design and the evaluation metrics. The coloured tags show progress. \textcolor{phdone}{\textbf{DONE}}: finished and checked. \textcolor{phverify}{\textbf{VERIFY}}: text is written, a source or figure is still to be checked. \textcolor{phneed}{\textbf{NEED}}: data, a figure or text is still missing. \textcolor{phdecide}{\textbf{DECIDE}}: an open decision for the authors. \textcolor{phreuse}{\textbf{REUSE}} and \textcolor{phrework}{\textbf{REWORK}}: material carried over from earlier notes. In this version: \totDone\ done, \totVerify\ to verify, \totNeed\ needed items plus \totCell\ empty table cells, \totDecide\ decisions, \totReuse\ reuse and \totRework\ rework notes.
+
+\smallskip\textbf{Ready for comments on design and metrics:} requirements and target features (Sec.~I-D), architecture and framework pseudocode (Sec.~III), evaluation framework and metric definitions (Sec.~V-A, V-B), commercial kits (Sec.~II-F). \textbf{Waiting for measurements:} results (Sec.~V-C to V-L), pilot study, abstract and conclusion. The last pages give the section-by-section status.}}
+\fi
+
+% =====================================================================
+\section{Introduction}
+\label{sec:intro}
+
+\subsection{Motivation and problem statement}
+\done{REUSE -- Sec.~I, ``infrastructure tax'' paragraph; rewritten below with checked sources}
+
+Undergraduate research in data analytics increasingly depends on sensor data, yet students rarely meet the Internet of Things as a whole system. IoT courses often cover individual areas, such as devices, edge or cloud computing, separately~\cite{dizdarevic2021}, and the hardware needed to teach IoT is reported to be costly enough that students commonly have to share kits~\cite{culic2020}. A student team that wants to answer a research question with sensor data therefore first has to build and debug the infrastructure that carries the data. We call this effort the \emph{infrastructure tax}.
+
+\need{CITE}{a source that industry-grade IoT frameworks are too complex for undergraduate teaching; the NoteLab paper does not state this (cost and proprietary limits are cited in Sec.~I-C)}
+
+\verify{sources checked: Dizdarevi\'c and Jukan (read in full: courses usually cover separate areas, theirs covers the whole system; it makes no claim about industry framework complexity or commercial kit cost) and Culic et al.\ (abstract: hardware cost for IoT courses is very high and kits are shared). Hercog et al.\ could not be opened (access refused), so it is no longer cited for these claims. The claim that the tax takes ``weeks'' has no data yet, see the pilot study in Sec.~\ref{sec:pilot}}
+
+\done{NEED -- TEXT: 1 paragraph on the user groups; drafted below, see the check note}
+
+Two kinds of student use such a kit. Embedded-focused students want to understand the hardware and firmware layers and need to open every one of them. Students whose research lies elsewhere, for example in data analytics, human--computer interaction, health or education, want dependable sensor data and treat the hardware as a means to it. The toolkit serves both: the second group can run a working pipeline by choosing a protocol and a back end in the firmware configuration, while the first group can read and modify each layer.
+
+\verify{the user groups come from the outline; the proposal itself only names data-analytics research. Confirm the HCI/health/education examples with the team}
+
+\subsection{Why physical hardware rather than simulation}
+\done{NEED -- TEXT: 1 paragraph + 2--3 citations; written below from checked sources}
+
+Simulation and physical hardware each have a place in IoT and embedded teaching. Simulators are cheap and scalable, and they let students test electronic connections without risking the equipment~\cite{myllymaki2022}; a hardware simulator for IoT teaching was proposed because the hardware is costly and kits are shared~\cite{culic2020}. In a distance-learning comparison, the physical device was judged somewhat more concrete and motivating than the simulator, and the choice did not seem to change course completion or workload~\cite{myllymaki2022}. Physical hardware also exposes behaviour that simulation hides: simulated hardware is usually more orderly, peripherals are hard to simulate, and students need to meet real hardware limits~\cite{koniarik2022}. The toolkit therefore uses physical hardware for sensing, networking and fault finding, without claiming that simulation is inferior. Remote laboratories offer a middle path: AssIUT~IoT, for example, lets students run experiments on real nodes through a web portal without touching the hardware~\cite{abdelhafeez2018}, but this toolkit keeps students at the hardware itself, where wiring and fault-finding are part of what they learn.
+
+\done{VERIFIED -- Myllym\"aki and Hakala (abstract only; it reports no learning outcome figures, so no learning-outcome claim is made); Koniarik et al.\ (read in full; a qualitative experience report, no measured learning outcomes); Culic et al.\ (abstract). The earlier statements about constructionism and about simulation improving programming skills were not found in these sources and have been removed}
+
+\subsection{Limits of existing commercial and academic kits}
+\done{NEED -- TEXT: limits of existing kits (cost, vendor lock-in, lifecycle, fixed cloud, no mesh or offline option); drafted below, claims still to be checked}
+
+During the early exploration phase the team surveyed commercial kits and platforms from Google Cloud, ThingSpeak, Texas Instruments, Microsoft Azure, Arduino and Particle, together with an Espressif ESP32-Azure kit and an STMicroelectronics discovery kit. Each of these ties the student to one vendor's cloud, board family or licensing model, and none provides a local-only mode alongside a cloud mode.
+
+\verify{the last claim and every per-kit statement must be checked against the survey notes (source notes, milestone ``Explore other Kits'') before it stays; no cost figure is asserted here, fill Table~\ref{tab:platforms} first}
+
+The literature names several further limits. Industrial SCADA and IIoT training rigs carry a prohibitive cost and a proprietary nature that keeps them out of most teaching programmes~\cite{smarthome2026}. Commercial extension boards and their software kits are priced high and are often either incompatible with a real-time operating system or so abstract that students cannot reach low-level hardware such as registers~\cite{kelhala2024}. Commercial platforms often lack the range of interfaces a teaching setting needs, rely on restrictive communication technologies and have short product lifecycles that lead to discontinuation~\cite{dede2025}. Direct sensor wiring is time-consuming for students, and the plug-in sensor modules that avoid it use connector standards that do not match across manufacturers, which is why Hercog et al.\ built a common expansion board~\cite{hercog2023}. Cost varies widely across educational platforms, from about \$30--35 for a Particle Photon kit to under \$69 per student for a Raspberry Pi Pico~W with a custom HAT, about \$81 per MoleNet node and about \$185 per low-cost SCADA station~\cite{peytonjones2020,kelhala2024,dede2025,smarthome2026}. \need{CITE}{source for the statement that vendors change components without notice and force teachers to revise software and lab manuals}
+
+\verify{checked: the SCADA statements (the Zenodo record's description gives the prohibitive-cost wording, the \$185 figure and a saving of nearly 80\% against entry-level commercial trainers; the PDF itself could not be read). Not yet checked in the papers: the Kelh\"al\"a, Dede and Hercog statements, which come from the team's literature notebook; check each, and the cost figures, before the placeholders go}
+
+For a team in Pakistan these limits are sharper. A kit that no local shop stocks has to be imported, which adds time, courier and customs cost, and a damaged kit may not be replaceable at all (Sec.~\ref{sec:market}). \need{DATA}{import lead time, courier and customs cost, and any kit that was damaged and could not be replaced, from the team's own orders}
+
+\subsection{Design requirements}
+\done{REUSE -- requirements R1--R9 and the quality attributes from the earlier draft; carried into Tables~\ref{tab:requirements} and~\ref{tab:attributes}}
+
+\decide{set a target for affordability (\blank\ per kit) and for battery runtime (\blank\,h) and say whether each is met, partly met or future work}
+
+\done{NEED -- TABLE: requirement $\rightarrow$ how addressed $\rightarrow$ evidence; filled for R1--R9, the two new rows still need their target values}
+
+\begin{table}[!t]
+\caption{Design requirements and evidence}
+\label{tab:requirements}
+\centering\scriptsize
+\begin{tabularx}{\columnwidth}{@{}Y Y Y@{}}
+\hline
+Requirement & How addressed & Evidence (code / measured / planned) \\
+\hline
+R1: acquire a physical measurement & DHT11/DHT22 examples; DHT22 and MPU6050 in the single-node sketch & Code \\
+R2: identify the source node & Mesh payload carries \texttt{nodeId}; no authenticated identity & Code \\
+R3: transport readings without an external router & painlessMesh node-to-root display & Code; author-reported check \\
+R4: inspect readings locally & Mesh TFT gateway; serial and LCD examples & Code \\
+R5: persist records for analysis & Node-RED and InfluxDB stack; not connected to the mesh root by the current code & Code (separate path) \\
+R6: use managed cloud ingestion & AWS IoT Core MQTT/TLS guide, separate from the mesh & Code; author-reported check \\
+R7: switch transport for comparison & \texttt{PROTOCOL\_MODE} sketch (MQTT, HTTP, CoAP) & Code; all three modes reported as tested (author report); comparison planned \\
+R8: support actuated output & Not addressed; no actuator is demonstrated & None \\
+R9: produce repeatable builds & Manuals and test procedures; versions not pinned, no automated firmware build & Partly; planned \\
+R10: accept sensors through the common wiring interfaces & Driver layer for single-wire, 1-Wire, analogue, I$^2$C, SPI and UART sensors, chosen by a profile or switches (Table~\ref{tab:interfaces}) & Code; tests pending (DHT22 and MPU6050 tested) \\
+R11: be repairable from locally available parts & Generic ESP32 boards and common sensors; configuration in headers (Table~\ref{tab:bom}, Table~\ref{tab:knobs}) & Local listing prices; replacement time planned \\
+Affordability (\blank\ per kit) & Priced bill of materials, Table~\ref{tab:bom} & Listing prices; \decide{set the target and say met, partly met or future work} \\
+Low-power / battery (\blank\,h) & Radio always on; deep sleep not implemented & Code; \decide{say partly met or future work}; runtime planned (Sec.~\ref{sec:evalframework}) \\
+\hline
+\end{tabularx}
+\end{table}
+
+\begin{table*}[!t]
+\caption{Design attributes and the maturity of their evidence}
+\label{tab:attributes}
+\centering\scriptsize
+\begin{tabularx}{\textwidth}{@{}l Y Y@{}}
+\hline
+Attribute & Intended capability & Evidence today \\
+\hline
+Accessibility & A student can identify components and follow a documented bring-up path & Hardware list, assembly guide and test checklist exist; use by novice students has not been studied \\
+Reuse & Hardware and example code can be adapted to more than one project & ESP32, DHT, MPU, display, mesh and data-service examples exist; transfer across cohorts is unmeasured \\
+Modularity & A project can use sensing, transport and service examples independently & Distinct sketches and a service stack are documented; boundaries and configuration remain distributed \\
+Connectivity choice & Projects can select an offline mesh, a local network service or a cloud path & Separate examples; no automatic mode switching or unified binary \\
+Reproducibility & Another team can rebuild the examples from pinned dependencies and complete instructions & Guides and test procedures exist; several versions are unpinned and firmware builds are not automated \\
+Extensibility & Students can add a sensor by adapting wiring, library use, acquisition and payload & The architecture permits adaptation, but there is no plugin mechanism or verified arbitrary-sensor support \\
+Safety and security & Defaults limit unintended exposure and help students protect credentials & AWS TLS guidance exists; local and sample credential defaults need hardening before shared use \\
+Affordability and scale & A lab can procure a consistent kit and estimate the cost per student & A priced bill of materials exists (Table~\ref{tab:bom}); no purchase study, lifecycle cost or cohort deployment \\
+\hline
+\end{tabularx}
+\end{table*}
+
+\verify{requirements and attributes are taken from the earlier draft, which derived them from the repository; the evidence column is conservative on purpose. Re-check each row when the gateway and the measurements exist}
+
+From the survey the team set ten target features for the toolkit. Table~\ref{tab:features} states how far the framework covers each one; the two gaps, alerts and control from the cloud, are listed as limitations.
+
+\begin{table}[!t]
+\caption{Target features from the survey and their status in the framework}
+\label{tab:features}
+\centering\scriptsize
+\begin{tabularx}{\columnwidth}{@{}l l Y@{}}
+\hline
+Target feature & Status & Where \\
+\hline
+Sensor data collection & Yes & Six wiring interfaces, 13 sensors \\
+Wireless communication & Yes & Wi-Fi uplink (MQTT, HTTP, CoAP) and painlessMesh \\
+Cloud-based logging & Yes & AWS IoT Core; local InfluxDB \\
+Real-time visualisation & Partly & Gateway touch display; InfluxDB views; no dashboard in the kit \\
+Trigger and alert system & No & Could be added in Node-RED \\
+API keys or credentials & Partly & Device certificates for AWS; none for the local path \\
+Beginner-friendly set-up & Partly & Header-only configuration and a Wi-Fi portal; no web interface \\
+Multiple devices & Yes & Mesh with four nodes tested \\
+Two-way communication & No & Nodes only send; the gateway only announces itself \\
+Data analysis & Partly & Data labels for training sets; analysis outside the kit \\
+\hline
+\end{tabularx}
+\end{table}
+
+\verify{statuses assessed from the framework code and the documents; confirm each before submission}
+
+\subsection{Contributions}
+\rework{the contributions below are targets; rewrite each as a demonstrated result once its measurement exists}
+
+\ifshowph
+\begin{enumerate}\color{phneed}
+  \item A reusable ESP32 kit design with \blank\ and cost \blank
+  \item A mesh gateway forwarding to a local or an AWS back end over MQTT, HTTP or CoAP, chosen at compile time \need{}{measure it}
+  \item Measured mesh and protocol performance: \blank\ \need{DATA}{}
+  \item Sensor-interface coverage: single-wire, analogue, I$^2$C and UART sensors added through one payload, with the effort to add each \need{DATA}{}
+  \item A pilot study with \blank\ students showing \blank\ \need{DATA}{}
+  \item Open repository, bill of materials and lab sequence at \blank\ URL \need{TEXT}{repository URL and commit}
+\end{enumerate}
+\fi
+
+\subsection{Paper outline}
+\need{TEXT}{paper outline paragraph, to be written once the sections are final}
+
+% =====================================================================
+\section{Related Work and Platform Comparison}
+\label{sec:related}
+\verify{candidate sources from the earlier draft, none yet checked: general IoT surveys~\cite{atzori2010,gubbi2013}; gateways and fog or edge computing~\cite{krishnan2019,bonomi2012,shi2016,mao2017}; ESP32 sensor-network characterisation~\cite{espinosa2024}; MQTT survey~\cite{mishra2020}; NDN, CoAP and MQTT measurements (not on an ESP32)~\cite{gundogan2018}; visual programming and fast prototyping for IoT~\cite{ray2017,montanaro2021}; educational platforms~\cite{he2017,balid2014,yudisurya2026}. Read each before it is cited in the text}
+
+\subsection{Educational IoT platforms}
+\need{TEXT}{related-work paragraphs per cluster. Written: open-hardware platforms, course and lab designs, testbeds, the SCADA kit, Node-RED teaching. Still missing: iotaKit, the AHA board, the first-year \emph{Computers} 2026 course paper, remote IoT labs in general and the ESP32 security-education platform; read each in full before citing}
+
+\ifshowph
+\begin{itemize}\color{phneed}
+  \item Open hardware teaching platforms: MoleNet (Bremen), Kelh\"al\"a et al.\ (Pico W, already ref [14]), iotaKit, AHA board
+  \item Course and lab designs: NoteLab (TU Braunschweig), Hercog et al.\ (Sensors 2023), ESP32 + cloud visualization for first-year students (Computers 2026)
+  \item Testbeds: AssIuT-IoT (IEEE IoT Journal 2020), remote IoT labs
+  \item Low-cost smart-home / SCADA education kit (Hsieh 2026)
+  \item MQTT teaching prototype with Node-RED (IEEE Latin America Transactions)
+  \item IoT security education platform (ESP32 + crypto chip)
+\end{itemize}
+\fi
+
+\done{REUSE -- the earlier references are now in the reference list}
+
+Prior educational IoT platforms fall into a few groups, and each trades flexibility against student effort. Plug-and-play designs remove breadboard wiring: Hercog et al.\ combine an ESP32 board with extension boards that carry Grove, STEMMA QT and Qwiic connectors and add adapters for an oscilloscope-based measurement device~\cite{hercog2023}, and Peyton Jones teaches embedded systems on a Particle Photon with cloud compilation~\cite{peytonjones2020}. Open-hardware boards fix the sensors on a custom PCB: Kelh\"al\"a et al.\ pair a Raspberry Pi Pico~W with a purpose-built HAT carrying an IMU, display, light sensor and microphone~\cite{kelhala2024}, and MoleNet is an ESP32-S3 board with LoRa, SDI-12 and microSD logging~\cite{dede2025}. Multi-tier course systems cover the whole chain from sensor to cloud: NoteLab places microcontrollers, containerised edge brokers on single-board computers and a cloud connector in one lab course~\cite{dizdarevic2021}, a low-cost SCADA kit uses ESP32 nodes and a Raspberry~Pi server for alarm management and set-point control~\cite{smarthome2026}, and a weather-station prototype teaches MQTT with Node-RED~\cite{andrada2020}. Remote testbeds such as AssIUT~IoT let students run experiments without handling hardware~\cite{abdelhafeez2018}, and robot-car and chipKIT courses use physical computing to teach faults and embedded networking~\cite{schatz2024,abraham2019}. Taken together, these works leave a gap between breadboard kits, which are flexible but error-prone, and fixed PCBs, which are easy to use but hard to adapt.
+
+\verify{the closing synthesis sentence is the review's own conclusion, and the table figures it cites (cost, MCU) must be checked per source before Table~\ref{tab:platforms} is final; the review's claim that students spend up to 80\% of lab time on wiring faults is not used because its sources [1, 5, 13] do not obviously support it}
+
+AssIUT~IoT illustrates the remote-testbed approach. It follows an experiment-as-a-service model: students upload compiled firmware through an ASP.NET web portal to a Windows server that programs the board with AVRDUDE. The node is an Arduino Mega~2560 with an ESP-12E Wi-Fi module, an XBee-S2 Zigbee module and a DHT11 sensor on a custom shield~\cite{abdelhafeez2018}.
+
+\verify{the description follows the 2018 conference paper cited (the uploaded PDF); a later journal paper from the same group (IEEE Internet of Things Journal, 2020) exists but is not cited, and its design may differ}
+
+\subsection{ESP32 and painlessMesh sensor networks}
+\need{TEXT}{mesh related work: written for Santos et al.\ and Afifie et al.; still missing the existing mesh-to-MQTT bridge projects (painlessMeshMqttGateway, NexMesh), the ESP-MESH studies (air quality, medical IoT) and an earlier one-way-delay study}
+
+\need{TEXT}{why painlessMesh rather than ESP-MESH or ESP-NOW for an educational kit: the authors' own reasons, with a source from the Espressif and painlessMesh documentation}
+
+Measured studies of mesh networks on these chips are few. Afifie et al.\ evaluate a painlessMesh network on ESP32 and ESP8266 nodes and report that delivery delay varies more in non-line-of-sight than in line-of-sight placements~\cite{afifie2021}, and Santos et al.\ assess the performance of ESP8266 wireless mesh networks~\cite{santos2022}. Santos et al.\ use the library's own delay-measurement calls to time round trips, find that delay varies strongly as nodes are added because of topology re-evaluation, and report that 250-byte payloads gave the highest delivery ratios~\cite{santos2022}. Afifie et al.\ measure mean delay of 1.82\,ms for a full mesh in line of sight against 2.43\,ms without line of sight, and 1.98\,ms against 2.58\,ms after a node is switched off, when the mesh reroutes and keeps delivering~\cite{afifie2021}. Neither work forwards the mesh data to local and cloud back ends or addresses classroom use.
+
+\verify{delay values of 1.82--2.58\,ms are very small for a multi-hop mesh; check units and what was timed in the source before quoting them, and check whether the 250-byte and delay-variance findings belong to Santos et al.\ or to another study in the summary;}
+\verify{Santos et al.\ study ESP8266 nodes only, so do not describe it as an ESP32 or painlessMesh result unless the paper says so; check what Afifie et al.\ measured and with which library before relying on the line-of-sight finding}
+
+\subsection{Protocols: MQTT, CoAP, HTTP}
+\done{REUSE -- protocol background, written below}
+
+\need{TEXT}{protocol studies: written for Yamin et al., Quartinieri and NoteLab; still missing the third ESP32 comparison study (the MDPI \emph{Informatics} energy paper)}
+
+Protocol choice on the ESP32 has been compared for latency and for energy. On an ESP32-C3, Yamin et al.\ measured round-trip latency for MQTT at QoS~0, WebSocket and Firebase and found WebSocket fastest (34.73\,ms, 99.27\,\% success), MQTT close behind (37.99\,ms, 98.42\,\%) and Firebase markedly slower (104.79\,ms)~\cite{yamin2024}. Quartinieri measured energy for CoAP, HTTP, WebSocket and MQTT on an ESP32 with an INA226 power monitor: at a very low message rate the protocols differ little in practice, while at a higher rate CoAP uses the least energy and HTTP the most~\cite{quartinieri2026}. In a teaching setting, NoteLab reports local MQTT latencies of roughly 3--5\,ms between ESP8266 nodes and a containerised Mosquitto broker on a Raspberry~Pi for payloads from 10\,B to 1\,kB~\cite{dizdarevic2021}. The \texttt{PROTOCOL\_MODE} switch of the kit lets students repeat such a comparison on their own hardware with the same payload.
+
+\verify{the NoteLab latency range (3.07--4.62\,ms) comes from the team's literature notebook; check it in the paper. Latency there is the difference between a software timestamp taken by the publisher just before sending and one taken by the subscriber on receipt, which only works if the two clocks agree; the summary received does not say how NoteLab handled the clocks, so the paper makes no statement about it}
+
+\verify{the latency and success figures for Yamin et al.\ come from the team's literature notebook and must be checked in the paper; the full energy ordering (CoAP, WebSocket, MQTT QoS~0, MQTT QoS~1/2, HTTP) is deliberately not repeated until checked in the thesis; the review's figures on Mbps and payload limits for ESP32 streaming also need a source check}
+
+\subsection{Prototyping toolkits for non-experts}
+\need{TEXT}{prototyping toolkits for non-experts: ECCE and RapIoT have not been found yet; connect them to the argument for students outside embedded systems}
+
+\subsection{Platform comparison matrix}
+\done{NEED -- TABLE: Table~\ref{tab:platforms} filled for nine platforms; the cells still have to be checked against the papers}
+
+\begin{table*}[!t]
+\caption{Comparison of educational IoT platforms}
+\label{tab:platforms}
+\centering\scriptsize
+\begin{tabularx}{\textwidth}{@{}Y Y Y Y Y Y Y Y Y@{}}
+\hline
+Platform & MCU & Approx.\ cost/unit & Mesh & Offline/local mode & Cloud option & Protocols & Open source & Evaluation reported (sample size) \\
+\hline
+Our kit & ESP32 & $\sim$\$10 node, $\sim$\$19 gateway (Table~\ref{tab:bom}) & painlessMesh & Yes & AWS IoT Core (CoAP via EC2) & MQTT, CoAP, HTTP & Yes & Four sensor nodes and one gateway (planned) \\
+MoleNet~\cite{dede2025} & ESP32-S3 & $\sim$\$81/node & LoRa (SX1276) & Yes (microSD logging) & The Things Network & SDI-12, LoRaWAN, HTTP, MQTT & Yes & 15\,$\mu$A deep sleep; more than 30 student theses and projects tracked \\
+Kelh\"al\"a et al.~\cite{kelhala2024} & RP Pico W & $<$\$69/kit & No & Yes (onboard OLED) & Custom cloud / HTTP APIs & HTTP, MQTT, WebSocket & Yes (open hardware) & Qualitative course feedback; reflow assembly yield in a Fab Lab \\
+Graff et al.\ SCADA kit~\cite{smarthome2026} & ESP32 + RPi & $\sim$\$185/station & No & Yes (Raspberry Pi server, Mosquitto) & ThingsBoard / MQTT cloud & MQTT & Yes (CC BY 4.0, off-the-shelf parts) & Entry/exit survey on SCADA knowledge and career interest; nearly 80\,\% cheaper than entry-level commercial trainers \\
+Particle Photon kit~\cite{peytonjones2020} & ARM Cortex-M3 & $\sim$\$30--35 & No & Limited (needs Particle cloud compilation) & Particle cloud, IFTTT & HTTP, CoAP (internal), IFTTT & Semi-open & $n=36$ students; three-level rubric, over 90\,\% mastery, course rating 4.8/5 \\
+NoteLab~\cite{dizdarevic2021} & ESP8266 + RPi & $\sim$\$30--50 & No & Yes (containerised Mosquitto on RPi) & Firebase & MQTT, CoAP, HTTP & Yes & Local MQTT latency about 4\,ms; free heap HTTP 48,932\,B vs MQTT 49,142\,B; cohorts of about six students a year \\
+Hercog et al.~\cite{hercog2023} & ESP32 (TTGO T8) & $\sim$\$35--50 & No & Yes (microSD, oscilloscope interface) & ThingSpeak & HTTP, MQTT, GPRS AT commands & Yes & Student prototypes (beehive and wine-fermentation loggers); 22\,mA deep sleep, 51\,mA GPRS transmit \\
+Afifie et al.~\cite{afifie2021} & ESP32 / ESP8266 & $\sim$\$10--20 & painlessMesh & Yes (no internet router needed) & None & painlessMesh (JSON) & Library is open source; study releases no platform & Delay 1.82\,ms line of sight vs 2.43\,ms without; self-healing reroute \\
+AssIUT~IoT~\cite{abdelhafeez2018} & Arduino Mega 2560 + ESP-12E + XBee-S2 & $\sim$\$40--60 & Zigbee (XBee-S2) & No (remote web portal) & Ubidots / ASP.NET portal & HTTP, Zigbee, Wi-Fi, UART & Free access, off-the-shelf parts; no code repository found & Remote execution with AVRDUDE flashing; five-layer testbed validation \\
+\addph{Add 2--3 more} & & & & & & & & \\
+\hline
+\end{tabularx}
+\fxkey Original prices: MoleNet \texteuro70 per node, Pico HAT under \texteuro60 per kit.
+\end{table*}
+
+\done{RESOLVED for the \$185 SCADA kit: the Zenodo record lists Graff, Hsieh (contact person), Kerney and Kuo as authors, so the row and the reference now read Graff et al.; the record gives no page numbers, so the reference carries volume, issue and DOI only. The AssIUT reference is the 2018 conference paper (the uploaded PDF), not the 2020 journal paper; the review's venue ``IEEE Trans.\ Services Computing'' was wrong}
+
+\verify{every cell of Table~\ref{tab:platforms} except the first row and the cost of our kit comes from the team's literature notebook and must be checked in the cited paper. Cells to look at first: (a) cost ranges for NoteLab, Hercog, Afifie and AssIUT look like estimates, not reported prices; (b) ``Offline/local mode'' is filled with features such as an OLED or microSD slot for some rows, so define the column as ``works without internet or cloud'' and re-read each row; (c) Hercog deep sleep of 22\,mA is far above a normal ESP32 deep-sleep current, check the figure; (d) open-source status: AssIUT is described as free to use with off-the-shelf parts but no backend code repository is given, the Afifie study only uses the open-source painlessMesh library and releases no platform, and the SCADA record is licensed CC BY 4.0 with off-the-shelf hardware, so the column mixes ``open hardware/software'' with ``free to use''; decide whether to split it; (e) the AssIUT row and reference now follow the 2018 conference paper}
+
+\decide{two benchmark studies in the summary (Yamin et al., ESP32-C3 protocol latency; Quartinieri, ESP32 energy) are experiments, not platforms, so they are left out of this table and used in Table~\ref{tab:litcompare} instead; add them here only if you want them listed as platforms}
+
+Platforms differ in how sensors reach the processor. Hercog et al.\ standardise on plug-in connectors (Grove, STEMMA QT and Qwiic) on an extension board~\cite{hercog2023}; MoleNet adds an environmental sensor bus (SDI-12) and Qwiic connectors~\cite{dede2025}; the Pico HAT fixes its sensors on the board~\cite{kelhala2024}; and several course systems wire sensors by hand on a breadboard~\cite{dizdarevic2021,afifie2021}. This kit takes the breadboard route with documented wiring and aims to cover the common interfaces in software (Table~\ref{tab:connectors}).
+
+\begin{table}[!t]
+\caption{How sensors connect to each platform}
+\label{tab:connectors}
+\centering\scriptsize
+\begin{tabularx}{\columnwidth}{@{}l Y Y@{}}
+\hline
+Platform & How sensors connect & Interfaces named in the source \\
+\hline
+MoleNet~\cite{dede2025} & Qwiic connectors, SDI-12 port, onboard BME280 & SDI-12, I$^2$C (Qwiic) \\
+Hercog et al.~\cite{hercog2023} & Extension board with Grove, STEMMA QT and Qwiic connectors & \needc \\
+Kelh\"al\"a et al.~\cite{kelhala2024} & Sensors fixed on the HAT: IMU, OLED, light sensor, microphone & \needc \\
+Particle Photon kit~\cite{peytonjones2020} & Solderless breadboard & Analogue and digital I/O \\
+NoteLab~\cite{dizdarevic2021} & Breadboard jumpers; DHT11 and PIR sensors & \needc \\
+Afifie et al.~\cite{afifie2021} & Breadboard; DHT11 or DHT22 & Single-wire digital \\
+Our kit & Breadboard with a wiring guide & Single-wire, 1-Wire, analogue, I$^2$C, SPI and UART drivers; tests pending \\
+\hline
+\end{tabularx}
+\end{table}
+
+\verify{every row of Table~\ref{tab:connectors} comes from the team's literature notebook and must be checked in the cited paper; the blank cells are not stated there. Modular sensor kits to read before they are cited, none checked: Arduino Sensor Kit and Plug and Make Kit (vendor pages, not peer-reviewed) and LegoSENSE (research platform supporting I$^2$C, SPI, UART and analogue; its paper could not be opened, so the title and authors are not confirmed)}
+
+\need{TABLE (optional)}{Table~\ref{tab:protocols}. Protocol comparison (MQTT / CoAP / HTTP / painlessMesh) by transport, overhead, security, QoS, suited for.}
+
+\begin{table}[!t]
+\caption{Protocol comparison (MQTT / CoAP / HTTP / painlessMesh)}
+\label{tab:protocols}
+\centering\scriptsize
+\begin{tabularx}{\columnwidth}{@{}l l l l l Y@{}}
+\hline
+Protocol & Transport & Overhead & Security & QoS & Suited for \\
+\hline
+MQTT & \needc & \needc & \needc & \needc & \needc \\
+CoAP & \needc & \needc & \needc & \needc & \needc \\
+HTTP & \needc & \needc & \needc & \needc & \needc \\
+painlessMesh & \needc & \needc & \needc & \needc & \needc \\
+\hline
+\end{tabularx}
+\end{table}
+
+\subsection{Commercial kits: availability, cost and replacement}
+\label{sec:market}
+Most ready-made IoT and sensor kits are made for markets where a kit can be bought and replaced within days. In Pakistan a kit that no local shop stocks has to be imported, which adds waiting time, courier and customs cost, and a damaged kit may not be replaceable at all. A general web search on 15 November 2026 found Pakistani retailer listings for some Arduino kits and none for several others (Table~\ref{tab:market}). Absence from a search is not proof that a kit cannot be had, but it shows that local supply is uncertain.
+
+\begin{table*}[!t]
+\caption{Commercial kits: local availability, price and replacement route (searched 15 November 2026)}
+\label{tab:market}
+\centering\scriptsize
+\begin{tabularx}{\textwidth}{@{}l Y Y Y Y@{}}
+\hline
+Kit & Price abroad (US\$) & Pakistani listing found & Price in Pakistan (US\$) & Replacement route \\
+\hline
+Arduino Sensor Kit (Base) & \needc & Yes, in stock~\cite{tejarSensorKit} & $\sim$73 (Rs 20,299) & Local purchase \\
+Arduino Opla IoT Kit & \needc & Yes, in stock~\cite{tejarOpla} & $\sim$230 (Rs 63,599) & Local purchase \\
+Arduino Plug and Make Kit & 87.40 (Digi-Key) & None found & --- & Import \\
+Arduino Explore IoT Kit Rev2 & 149.99 (RobotShop)~\cite{robotshopExplore} & None found & --- & Import \\
+Particle Photon 2 or Argon & \needc & None found & --- & Import \\
+STM32 B-L475E-IOT01A & 53--70 (Future Electronics, TME)~\cite{futureStKit} & None found & --- & Import \\
+This framework & --- & Parts from Pakistani stores (Table~\ref{tab:bom}) & $\sim$10 per node, $\sim$19 gateway & Buy a board locally \\
+\hline
+\end{tabularx}
+\end{table*}
+\fxkey
+
+\verify{prices abroad and the ``none found'' entries come from general web searches and from retailer pages seen in search results, not from a systematic survey; record each product page and check local distributors directly before the table is final. The Plug and Make price and the Particle price still need a product page. A search result showed the ST board as marked not recommended for new designs, which would support the product-lifecycle point, but that page could not be opened, so it is not stated here}
+
+\need{DATA}{from the team's own orders: import lead time, courier and customs cost, and any kit that arrived damaged and could not be replaced}
+
+The framework avoids this dependence. It runs on generic ESP32 boards and common sensors sold in local shops (Table~\ref{tab:bom}), so a failed node is replaced by buying a board for a few dollars and flashing the same sketch with the same configuration, and a board or sensor with a different pin or part needs only header edits (Table~\ref{tab:knobs}). The replacement-effort metric in Table~\ref{tab:evalframework} measures this.
+
+\subsection{Platforms surveyed by the team}
+Before the design, the team surveyed commercial kits and cloud platforms and noted their strengths and weaknesses for teaching (Table~\ref{tab:survey}). The reference designs and kits are built for industry or for a single vendor's cloud, and the cloud platforms differ in how far they let a student control a device.
+
+\begin{table*}[!t]
+\caption{Strengths and weaknesses noted in the team's survey of commercial platforms}
+\label{tab:survey}
+\centering\scriptsize
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{4.4cm} Y Y@{}}
+\hline
+Platform & Strengths noted & Weaknesses noted \\
+\hline
+TI reference designs\newline(TIDA-010025, TIDA-010471) & Good exposure to high-voltage safety practice & Voltages up to 800\,V DC; terms such as common-mode transient immunity; no flow diagrams; ten or more data sheets; own PCBs \\
+ESP32-Azure IoT Kit\newline(ESP32-WROVER-B with MPU6050, BH1750, FBM320, MAG3110, HTS221, OLED, microSD) & Wi-Fi and Bluetooth, low cost, Arduino IDE and ESP-IDF support, suits education & Higher power use, less industrial-grade sensor integration, limited native debugging, hard to scale to many sensors \\
+STM32 B-L475E-IOT01A\newline(STM32L475VG with HTS221, LPS22HB, LIS3MDL, LSM6DSL, VL53L0X, MP34DT01) & Rich sensor set, low power, STM32CubeMX and Eclipse tools & More expensive and complex than the ESP32, slower processor, heavy tools for beginners \\
+ThingSpeak & Free tier, MATLAB analysis, real-time charts, HTTPS and MQTT, API keys & One update per 15\,s per channel; no remote configuration or commands back to the device; only basic triggers; acts as a data sink \\
+ThingsBoard & Rule engine, device management, custom dashboards, on-premise hosting, integrations (Kafka, AWS, Azure), two-way communication with devices & Not stated in the notes \\
+\hline
+\end{tabularx}
+\end{table*}
+
+\verify{Table~\ref{tab:survey} is copied from the team's survey notes and has not been checked against vendor documentation; for example the ThingSpeak update limit applies to the free tier, so check the current limits before it is quoted. Do not cite these notes as a source; cite the vendor pages once they are read}
+
+\subsection{Positioning and gap}
+\need{TEXT}{positioning: state what gap the kit fills, once the comparison tables are verified}
+
+% =====================================================================
+\section{System Architecture and Hardware Design}
+\label{sec:system}
+
+\subsection{Architecture overview}
+\begin{figure*}[!t]
+\centering
+\resizebox{\textwidth}{!}{\input{figures/architecture}}
+\caption{Architecture of the toolkit. Sensor nodes on a painlessMesh network reach a gateway, which forwards readings over MQTT, HTTP or CoAP, chosen at compile time, to either an on-premises stack or AWS (MQTT and HTTPS to IoT Core, CoAP to an EC2 server). Each node reads its sensors through single-wire, 1-Wire, analogue, I$^2$C, SPI or UART drivers. Solid lines are implemented in the framework code; the dashed box is the extension point for any other sensor.}
+\label{fig:architecture}
+\end{figure*}
+
+\done{NEED -- FIGURE: Figure~\ref{fig:architecture}. Tiered system architecture. Sensor nodes $\rightarrow$ mesh root/gateway $\rightarrow$ (local broker + Node-RED + InfluxDB) and/or (AWS IoT Core). Show the three contexts: IoT / edge / cloud. drawn in TikZ (figures/architecture.tex), check the labels against the final gateway design}
+
+\need{TEXT}{1--2 paragraphs describing the figure}
+
+The toolkit is organised in three tiers (Fig.~\ref{fig:architecture}). At the edge, ESP32 sensor nodes sample temperature, humidity and motion. A gateway ESP32 receives their data and forwards it over one of three transports---MQTT, HTTP or CoAP---to a local back end or to AWS IoT Core (one destination per build). The local back end runs in Docker on the student's computer and consists of a Mosquitto broker, a Node-RED flow engine and an InfluxDB time-series database; the cloud path ends at AWS IoT Core. Sensing nodes that join a self-organising painlessMesh network are meant to reach the gateway without any router infrastructure, so the local path also works offline.
+
+\verify{status of each tier at submission time: single-node multi-protocol sketch, local stack and AWS path exist; painlessMesh multi-node sensing was tested separately; the unified mesh gateway joining them is not built yet (Sec.~III-E). Reword the last sentence if the gateway is not finished}
+
+\begin{table}[!t]
+\caption{Connectivity paths: prerequisites and outputs}
+\label{tab:paths}
+\centering\scriptsize
+\begin{tabularx}{\columnwidth}{@{}l Y Y@{}}
+\hline
+Path & Needs & Output and limits \\
+\hline
+Mesh display & Mesh-capable ESP32 nodes and a root with display & Root display and a RAM registry; no persistent history; no router or Internet \\
+Local services & ESP32 and a service host on the same network & Mosquitto, Node-RED and InfluxDB; no Internet once images are installed \\
+AWS IoT Core & ESP32 Wi-Fi, Internet, device credentials & AWS IoT MQTT endpoint; downstream storage needs a separately configured rule; Internet required \\
+\hline
+\end{tabularx}
+\end{table}
+
+The three paths differ in privacy, availability and operating effort. The mesh display avoids a router and a cloud account but keeps no history in the current code. The local stack gives data ownership and flow-level experimentation but needs a host and its administration. AWS provides a managed endpoint but needs credentials, network access and attention to cost and security.
+
+\subsection{Hardware}
+\figph{fig:kitphoto}{Photo of the assembled kit (node, gateway, wiring).}{\need{FIGURE}{Figure~\ref{fig:kitphoto}. Photo of the assembled kit (node, gateway, wiring)}}
+
+\figph{fig:wiring}{Wiring diagram / pinout for the sensor node and the MPU6050/LCD integration sketch.}{\need{FIGURE}{Figure~\ref{fig:wiring}. Wiring diagram / pinout for node (DHT on GPIO~27) and for the MPU6050/LCD integration sketch (DHT on GPIO~14). pin values are in the node, gateway and mesh configuration headers}}
+
+\need{TEXT}{``Why this part?'' column of Table~\ref{tab:components}: the reason for each part (cost, local availability, familiarity)}
+
+\begin{table}[!t]
+\caption{Components and rationale}
+\label{tab:components}
+\centering\scriptsize
+\begin{tabularx}{\columnwidth}{@{}l Y Y l@{}}
+\hline
+Role & Part & Why selected & Cost \\
+\hline
+Core board & ESP32 DevKit / WROOM-32 & \needc & \$3.89 \\
+Sensor & DHT11/DHT22 & \needc & \$3.13 (DHT22) \\
+IMU & MPU6050 & \needc & \$1.37 \\
+Gateway display & ESP32-3248S035 (ST7796 TFT, XPT2046 touch) & \needc & \$17.35 \\
+Power & 5\,V/2\,A supply or power bank & \needc & \$0.90 (supply) \\
+Breadboard, wires, USB & & \needc & \$2.33 \\
+\hline
+\end{tabularx}
+\end{table}
+
+\done{NEED -- TEXT: custom PCB or off-the-shelf boards? decided: off-the-shelf modules, stated below}
+
+The reference node uses only off-the-shelf modules on a breadboard. An ESP32-WROOM-32 development board (30- or 38-pin) provides the processor and Wi-Fi. A DHT22 (or DHT11) sensor on GPIO~14 supplies temperature and humidity, and an MPU6050 on the I$^2$C bus (address 0x68) supplies acceleration. A 16$\times$2 character LCD with a PCF8574 backpack (address 0x27) shows status locally. The manual also documents an ADXL335 analogue accelerometer, an I$^2$C multiplexer for address conflicts, a voice-recognition module, an ESP32-CAM, digital I$^2$S microphones for acoustic sensing, and a dual 18650 battery shield for mains-free operation. The ESP32 logic level is 3.3\,V, so every sensor must be 3.3\,V compatible or level-shifted. The framework's driver layer brings readings from six wiring interfaces into the same payload: single-wire digital, 1-Wire, analogue, I$^2$C, SPI and UART (Table~\ref{tab:interfaces}).
+
+\verify{part list taken from the manual and the source notes; the gateway display model is not settled (TFT in the outline is ESP32-3248S035/ST7796, the phase-2 notes say ILI9488), and no component cost or selection rationale exists yet for Table~\ref{tab:components}}
+
+\subsection{Mesh sensor nodes}
+\done{REUSE -- Sec.~III.A: 3-second broadcast, JSON fields \texttt{nodeId}/\texttt{t}/\texttt{h}, library-managed routing; written from the node sketch}
+
+A sensor node is an ESP32 running painlessMesh and the framework's sensor driver layer (Sec.~\ref{sec:framework}). The sensors it reads are chosen by a profile in one configuration file. All nodes share one mesh name, password and port. A scheduler task builds one JSON record every \texttt{SEND\_INTERVAL\_MS} (5\,s by default): fixed metadata (\texttt{nodeId}, schema version, node name, \texttt{seq}, \texttt{boot} and a data label), the sensor fields, a validity bitmask, the sample time and the mesh time. The gateway announces itself every 10\,s; once a node has heard it the node sends its records to the gateway directly, and before that it broadcasts them. A failed read is not written to the record; its validity bit stays 0, so a missing value never looks like a real zero. Every tenth record also carries diagnostics: minimum free heap, uptime, reset reason, signal strength, sensor read time and the mask of enabled sensors.
+
+\verify{check on the bench how the direct send to the gateway behaves when the route changes, and whether the diagnostic fields cost enough payload to matter for the protocol tests}
+
+\subsection{Mesh root and display gateway}
+\done{REUSE -- Sec.~III.B and VII.B (written from the root sketch): in-memory registry, live $<$ 10\,s, prune $>$ 30\,s, 1.5\,s redraw, hop depth, four columns}
+
+The gateway is an ESP32-3248S035 board with a 480$\times$320 ST7796 touch display (XPT2046 controller) driven through LovyanGFX. It is the mesh root and the uplink in one device. Each received record updates a registry keyed by the mesh sender id, which keeps the node name, the data label, the first five numeric sensor fields and the arrival time. The display shows up to four columns, one per node, each with a LIVE (under 10\,s) or LATE age and the hop depth, which is read from a cache of the mesh topology refreshed every 2\,s. A node leaves the registry after 30\,s of silence. A second tab shows the run identifier, the gateway id, nodes seen and in the mesh, the uplink protocol, destination and state (OK, degraded or offline), the queue depth, records sent and failed, records received and malformed, records dropped and, with the SD spool, records waiting. A button restarts the board to rebuild the topology; records held only in RAM are lost by that restart.
+
+At most four columns fit on the display, ordered by sender id, so with more than four active nodes the ones with the highest identifiers are not shown. The LIVE or LATE label is the time since the last message, a freshness measure and not a network delay.
+
+\verify{code-review notes: (a) the framework uses the ArduinoJson version-7 \texttt{JsonDocument} type (the library list in \texttt{mesh\_config.h} says 7.x) while the manual still asks for 6.x; (b) the hop depth in a received-record log row can be up to 2\,s old; (c) the mesh password in \texttt{mesh\_config.h} is a placeholder that must be changed, and the file has two copies that must be kept identical by hand}
+
+\decide{this root sketch confirms the ESP32-3248S035 / ST7796 / LovyanGFX display of the outline. The phase-2 notes describe an ILI9488 gateway with TFT\_eSPI, LVGL and ESP-NOW; decide whether that is development history to keep in Sec.~IV-C or a separate design to drop}
+
+\figph{fig:tft}{TFT display with live readings.}{\need{FIGURE}{Figure~\ref{fig:tft}. Screenshot or photo of the TFT display with live readings}}
+
+\subsection{Unified gateway: mesh to local and cloud}
+\done{NEED -- TEXT + CODE: the unified gateway is described below and in Algorithms~\ref{alg:rx} and~\ref{alg:pump}; the code is the authors' gateway sketch, tests pending}
+
+\ifshowph
+\begin{itemize}\color{phneed}
+  \item mesh receive callback $\rightarrow$ MQTT publish to Mosquitto
+  \item mesh receive callback $\rightarrow$ TLS publish to AWS IoT Core
+  \item buffering, retry and reconnect behavior
+  \item what happens to data during an outage
+\end{itemize}
+\fi
+
+The unified gateway receives records from the nodes (four in the evaluation) and forwards each one upstream (Algorithms~\ref{alg:rx} and~\ref{alg:pump}). Its behaviour is chosen at compile time: \texttt{PROTOCOL\_MODE} selects MQTT, HTTP or CoAP, and \texttt{USE\_SECURITY} selects the on-premises server in plaintext or AWS IoT Core with TLS and client certificates; CoAP cannot use the TLS option for AWS IoT Core, which has no CoAP endpoint, and the build stops with an error. To send CoAP to AWS, the team starts an EC2 instance that runs a CoAP server and writes the readings to S3 or a database, and sets that instance's address as the server address; the library has no DTLS, so this CoAP traffic is plaintext. One build therefore uses one protocol and one destination, and publishing to the local stack and to AWS at the same time is not implemented. On receipt the gateway stamps each record with its own UTC time, which it takes from NTP over its router link, adds the sender and gateway ids and puts the record in a queue. An uplink pump sends one record per call and logs the attempt. A failed send is held for two seconds and retried, and after three failures in a row the gateway declares the network down. While the uplink is unhealthy, records wait in a RAM queue of 16 records (the oldest is dropped when it is full) or, with the SD option, in a first-in-first-out spool file of up to 4\,MB that survives a reboot. When the uplink returns, the stored records are uploaded in order before newer ones, and the gateway logs the flush with the number uploaded, the sends that may be duplicates (a send that timed out may still have been delivered) and any uploads out of order. MQTT publishes use QoS~0, so a successful publish is not a delivery confirmation, whereas HTTP waits for a status code and CoAP for an acknowledgement. The touchscreen is for reviewing nodes and their data; it does not choose the protocol.
+
+\verify{written from the gateway sketch; outage and flush behaviour has not been measured yet. The default build uses the RAM queue, so outage tests that must survive a reboot need \texttt{OFFLINE\_STORE} set to 1. Check the gateway behaviour with a long outage and many nodes, since 16 queued records fill quickly}
+
+\verify{when CoAP is sent to an EC2 server the gateway logs the destination as local, because the destination name follows the TLS switch; add a third destination name (for example EC2) before the tests so the logs separate the paths. The EC2 server's code, port and storage are not described yet and need a short description}
+
+\figph{fig:sequence}{Sequence diagram of the data path.}{\need{FIGURE}{Figure~\ref{fig:sequence}. Sequence diagram: node $\rightarrow$ root $\rightarrow$ broker $\rightarrow$ Node-RED $\rightarrow$ InfluxDB, and root $\rightarrow$ AWS}}
+
+\figph{fig:statemachine}{Gateway state machine.}{\need{FIGURE}{Figure~\ref{fig:statemachine}. Gateway state machine (connecting / connected / buffering / reconnecting)}}
+
+\subsection{Local data path}
+\done{REUSE -- Sec.~IV (written from the Compose, Mosquitto and Node-RED files) (Docker Compose: Mosquitto, Node-RED, InfluxDB 2.7, CoAP service) and Sec.~III.D}
+
+The local path is a single Docker Compose stack that starts with one command. Mosquitto accepts MQTT on port 1883 and WebSockets on 9001, and its configuration declares a TLS listener on 8883 whose certificate settings are left commented out. Node-RED exposes three listeners for the three transports: an MQTT subscription to topic \texttt{esp32/pub}, an HTTP endpoint \texttt{/telemetry}, and a CoAP server resource \texttt{/telemetry} on UDP port 5683 (published on host port 5685). Each listener tags the message with its protocol (\texttt{mqtt}, \texttt{http} or \texttt{coap}), and all three feed one InfluxDB 2.7 output. InfluxDB initialises itself with an organisation, a bucket (\texttt{sensor\_data}) and a one-week retention period, so students never open a setup screen. Data lives in named Docker volumes rather than Windows folders, which avoids file-locking errors on student laptops.
+
+\verify{ports, topics and retention read from \texttt{docker-compose.yml}, \texttt{mosquitto.conf} and \texttt{flows.json} in the manual repository; confirm on a clean machine that the stack comes up with one command and that data from all three protocols appears in InfluxDB (Fig.~\ref{fig:nodered})}
+
+\verify{consistency checks between the framework and the Compose stack from the manual repository: the gateway publishes MQTT to \texttt{cybergaar/<nodeIdHex>/telemetry} while the Node-RED flow subscribes to \texttt{esp32/pub}; the clock probe posts to \texttt{/clock}, which the repository's flows do not have; and the stage timestamps for the broker and Node-RED are not yet added to the flows. Update the flows before the tests}
+
+\figph{fig:nodered}{Node-RED flow and InfluxDB data view with real mesh data.}{\need{FIGURE}{Figure~\ref{fig:nodered}. Screenshots of the Node-RED flow and the InfluxDB data view with real mesh data}}
+
+\subsection{AWS IoT Core path}
+\done{REUSE -- Sec.~III.C (written from the manual and sketch) (port 8883, root CA, device cert, private key, topic)}
+
+The cloud path uses AWS IoT Core with mutual TLS. Each device is registered as a Thing with an auto-generated X.509 certificate, and the firmware holds the Amazon Root CA, the device certificate and the private key in a \texttt{secrets.h} file together with the endpoint and Thing name. MQTT connects to port 8883 and publishes to \texttt{esp32/pub}; because TLS validates certificate dates, the node first synchronises its clock over NTP. HTTPS publishing to the same topic is also supported. AWS IoT Core has no native CoAP endpoint, so for CoAP the team starts an EC2 instance that runs a CoAP server and writes the readings to S3 or a database; the gateway sends CoAP to that instance exactly as it does to the local server, without DTLS. During development the team also routed messages through an IoT rule to a Lambda function that computes the delay between the sender's timestamp and the cloud arrival time (a one-way estimate, not a round trip) and stores each record in S3.
+
+\done{RESOLVED -- the firmware uses a different AWS port for each protocol (MQTT 8883, HTTPS 8443); the manual's AWS page says 443 and should be corrected}
+
+\verify{Confirm the Lambda/S3 pipeline is part of the released kit or move it to future work}
+
+\figph{fig:awsclient}{AWS IoT MQTT test client showing a received message.}{\need{FIGURE}{Figure~\ref{fig:awsclient}. Screenshot of the AWS IoT MQTT test client showing a received message (redact account IDs and certificates)}}
+
+\subsection{Payload and data semantics}
+\done{REWORK -- payload table extended with the fields the evaluation needs (sequence number, validity, timestamps, schema version)}
+
+\begin{table}[!t]
+\caption{Record fields written by the framework}
+\label{tab:payload}
+\centering\scriptsize
+\begin{tabularx}{\columnwidth}{@{}l Y l@{}}
+\hline
+Field & Meaning & Added by \\
+\hline
+\texttt{type}, \texttt{nodeId}, \texttt{sv}, \texttt{name} & record type, sender id, schema version, node name & node \\
+\texttt{seq}, \texttt{boot} & record counter, restart counter kept in flash & node \\
+\texttt{label} & data label for training sets (a button cycles it) & node \\
+sensor fields & for example \texttt{dht\_t}, \texttt{mq\_raw}, \texttt{mpu\_rms}; an invalid field is left out & node \\
+\texttt{v} & validity bitmask, one bit per sensor & node \\
+\texttt{ms}, \texttt{mt} & \texttt{millis()} at the sample, mesh time in $\mu$s & node \\
+\texttt{heap}, \texttt{up}, \texttt{rst}, \texttt{rssi}, \texttt{rd\_ms}, \texttt{ve} & diagnostics, every tenth record & node \\
+\texttt{node}, \texttt{gw} & mesh sender id, gateway id & gateway \\
+\texttt{ts}, \texttt{t\_gw\_rx} & receipt time in s and ms from the gateway UTC clock & gateway \\
+\hline
+\end{tabularx}
+\end{table}
+
+A new sensor adds one or more fields to the payload whatever interface it uses. The field name, unit and validity rule are documented, sender and receiver change together, and a change that renames or removes a field raises the schema version. An analogue or UART sensor that reports raw counts or frames is converted to engineering units before it is published.
+
+\done{RESOLVED -- the schema version, validity bitmask, sequence number, restart counter and gateway timestamps are implemented in the framework (Table~\ref{tab:payload}); the old mesh sketch that sent 0.0 for a failed read is superseded}
+
+\done{FROM CODE -- single-node multi-protocol sketch (\texttt{PROTOCOL\_MODE} 0/1/2, \texttt{USE\_SECURITY} 0/1): 5\,s sample interval; payload \texttt{\{t,h,ax\}} published to topic \texttt{esp32/pub}; HTTP POST to Node-RED \texttt{:1880/telemetry} locally or to the AWS HTTPS endpoint (port 8443 in code); CoAP PUT to resource \texttt{telemetry} on port 5685 (local only, no DTLS); AWS MQTT on port 8883 with mutual TLS after NTP time sync; WiFiManager portal \texttt{CyberGaar\_Node\_AP}; DHT22 on GPIO~14, 16$\times$2 PCF8574 LCD at 0x27, MPU6050 at 0x68}
+
+\verify{code review of the sketch: (a) no \texttt{nodeId}, \texttt{seq}, timestamp or validity flag, so delay and loss cannot be measured from this sketch alone; (b) NaN from a failed DHT read goes straight into the JSON, check what ArduinoJson emits for your version; (c) SD card is initialized but never written, so store-and-forward is not in this sketch; (d) \texttt{Serial.begin(9600)} while phase~1 notes say the monitor was set to 115200; (e) \texttt{connectMQTT()} has no back-off or WiFi reconnect and \texttt{syncTime()} has no timeout; (f) AWS HTTPS port is 8443 in code but 443 in the manual's AWS page; (g) \texttt{secrets.h} is not in the manual repository}
+
+\subsection{Configuration}
+\done{REWORK -- configuration lives in shared header files, described below}
+
+The framework is configured through header files, so students do not edit the sketches. \texttt{node\_config.h} holds the node name, send interval, sensor profile and pins; \texttt{gateway\_config.h} holds the uplink protocol, destination, server address and ports, the offline-storage choice and the logging options; \texttt{mesh\_config.h} holds the mesh name, password and port and the run identity, and is shared by the node and the gateway; \texttt{secrets.h} holds the AWS endpoint, Thing name and certificates. A node profile (gas basic, gas pro, environment or vibration, or a custom list of switches) turns on the matching drivers, and a driver is compiled only when its switch is 1, so only the libraries of the chosen sensors are needed. The compiler also checks the choices: an analogue sensor on an ADC2 pin, two UART sensors at once, or CoAP with the TLS option stop the build with an error. Router credentials are entered through a captive portal on first boot. Table~\ref{tab:knobs} lists what a student changes for common tasks.
+
+\verify{\texttt{mesh\_config.h} exists in two copies, one per project, that must be kept identical by hand, which invites mistakes; consider a single shared file}
+
+\begin{table}[!t]
+\caption{Configuration parameters}
+\label{tab:config}
+\centering\footnotesize
+\begin{tabularx}{\columnwidth}{@{}l l Y@{}}
+\hline
+Parameter & File & Effect \\
+\hline
+\texttt{NODE\_PROFILE}, \texttt{EN\_*} & node & which sensors are read \\
+\texttt{SEND\_INTERVAL\_MS}, \texttt{DIAG\_EVERY\_N} & node & record period (5\,s), diagnostic period \\
+pins, addresses, baud rates & node & wiring of each sensor \\
+\texttt{PROTOCOL\_MODE} & gateway & 0 MQTT, 1 HTTP, 2 CoAP \\
+\texttt{USE\_SECURITY} & gateway & 0 local server, 1 AWS with TLS \\
+server address and ports & gateway & MQTT 1883, HTTP 1880, CoAP 5685 \\
+\texttt{OFFLINE\_STORE}, \texttt{QUEUE\_MAX} & gateway & RAM queue or SD spool, capacity \\
+\texttt{METRICS\_SERIAL}, \texttt{METRICS\_SD} & gateway & where logs go \\
+mesh name, password, port & shared & mesh identity \\
+\texttt{RUN\_ID}, \texttt{FW\_COMMIT}, \texttt{LIB\_VERSIONS} & shared & printed in every log header \\
+endpoint, certificates & secrets & AWS identity \\
+\hline
+\end{tabularx}
+\end{table}
+
+% =====================================================================
+\subsection{Framework structure and pseudocode}
+\label{sec:framework}
+The framework has three parts, each in one directory: the sensor node, the gateway, and a shared header. A student changes configuration headers only (Table~\ref{tab:config}), and a build contains only what the headers switch on. Table~\ref{tab:knobs} lists what a student changes for common tasks. The pseudocode below gives the logic of the three loops without the library calls, so that the design can be checked and compared with other implementations.
+
+\begin{table}[!t]
+\caption{What a student changes for common tasks}
+\label{tab:knobs}
+\centering\footnotesize
+\begin{tabularx}{\columnwidth}{@{}Y l Y@{}}
+\hline
+Task & File & Setting \\
+\hline
+Change the protocol & gateway & \texttt{PROTOCOL\_MODE} \\
+Switch local and AWS & gateway, secrets & \texttt{USE\_SECURITY}, certificates \\
+Add or change a sensor & node & profile or \texttt{EN\_*} switch, pins \\
+Add a node & node & \texttt{NODE\_NAME}, same sketch \\
+Change the sample rate & node & \texttt{SEND\_INTERVAL\_MS} \\
+Choose offline storage & gateway & \texttt{OFFLINE\_STORE} \\
+Start a new test run & shared & \texttt{RUN\_ID}, \texttt{FW\_COMMIT} \\
+\hline
+\end{tabularx}
+\end{table}
+
+\begin{algorithm}[!t]
+\caption{Sensor node: build and send one record}
+\label{alg:node}
+\footnotesize
+\begin{algorithmic}[1]
+\Require profile $P$ (enabled sensors), interval $T$, node name
+\State increase \texttt{boot} in flash; $seq \gets 0$
+\State enable the driver of every sensor in $P$ \Comment{compiled only if its switch is 1}
+\State join the mesh; learn the gateway id from its hello
+\Every{$T$}
+  \State $rec \gets \{type, nodeId, schema, name, seq, boot, label\}$; $valid \gets 0$
+  \ForAll{enabled sensor $s$}
+    \State $(values, ok) \gets \textsc{Read}(s)$
+    \If{$ok$} add $values$ to $rec$; set bit $s$ in $valid$ \EndIf
+  \EndFor
+  \State add $valid$, sample time, mesh time to $rec$
+  \If{$seq \bmod N = 0$} add heap, uptime, reset reason, RSSI, read time, enabled mask \EndIf
+  \State send $rec$ to the gateway (unicast if known, else broadcast)
+  \State $seq \gets seq + 1$ \Comment{always advances, so gaps expose losses}
+  \State log the record and any send failure
+\EndEvery
+\end{algorithmic}
+\end{algorithm}
+
+\begin{algorithm}[!t]
+\caption{Gateway: receive and enrich (fast path, no network or SD work)}
+\label{alg:rx}
+\footnotesize
+\begin{algorithmic}[1]
+\Require message $m$ from mesh node $f$
+\State log an RX row: UTC, \texttt{millis()}, $f$, $seq$, $boot$, hop depth, bytes, mesh time
+\State parse $m$; \textbf{if} malformed \textbf{then} count it and \textbf{return}
+\State update $registry[f]$: name, label, first $K$ fields, last seen
+\State $rec \gets m + \{node{=}f,\ gateway,\ ts{=}\text{UTC now}\}$
+\State $queued \gets \lnot\,uplinkHealthy$
+\If{RAM queue is full} drop the oldest; log the drop \EndIf
+\State push $(rec, queued)$ to the queue
+\end{algorithmic}
+\end{algorithm}
+
+\begin{algorithm}[!t]
+\caption{Gateway: uplink pump, one record per call}
+\label{alg:pump}
+\footnotesize
+\begin{algorithmic}[1]
+\If{uplink offline} \textbf{return} \EndIf
+\If{MQTT and not connected} reconnect every 5\,s; \textbf{return} \EndIf
+\If{hold timer running} \textbf{return} \EndIf
+\State $item \gets$ retry item, else oldest spool record, else oldest queue record
+\If{$item$ was stored and no flush running} log flush start \EndIf
+\State $ok \gets \textsc{Send}(item)$ with \texttt{PROTOCOL\_MODE} to the chosen destination
+\State log a FWD row: start, end, result code, retries, bytes, TLS time
+\If{$ok$}
+  \State mark sent; note possible duplicate (earlier timeout) and out-of-order upload
+  \If{no stored records remain} log flush end \EndIf
+\Else
+  \State keep $item$ for retry; start hold timer
+  \State \textbf{if} three failures in a row \textbf{then} log network down
+\EndIf
+\State \textbf{while} uplink unhealthy and SD spool enabled: move queue records to the spool in order
+\end{algorithmic}
+\end{algorithm}
+
+\verify{the pseudocode follows the framework sources shared with the authors on 15 November 2026; update it from the released commit. Two points a reviewer will ask about: MQTT uses QoS~0, so a successful publish is not a delivery acknowledgement, and the retry of a send that timed out can create a duplicate, which is why the gateway flags possible duplicates}
+
+\need{TABLE}{comparison of configuration effort with the other platforms in Table~\ref{tab:platforms}: steps and files changed to switch protocol, add a sensor and add a node; needs the same tasks counted for at least two other platforms}
+
+\section{Implementation, Lab Sequence and Design Challenges}
+\label{sec:impl}
+
+\subsection{Software stack and build}
+\need{DATA}{pinned versions for Table~\ref{tab:software}: Arduino core \blank, painlessMesh \blank, ArduinoJson \blank, LovyanGFX \blank, Docker image tags \blank}
+
+\begin{table}[!t]
+\caption{Software stack with pinned versions}
+\label{tab:software}
+\centering\footnotesize
+\begin{tabularx}{\columnwidth}{@{}l Y@{}}
+\hline
+Component & Pinned version \\
+\hline
+Arduino core & \blank \\
+painlessMesh & \blank \\
+ArduinoJson & \blank \\
+LovyanGFX & \blank \\
+Docker image tags & \blank \\
+\hline
+\end{tabularx}
+\end{table}
+
+\decide{whether to add a scripted or CI firmware build; if not, state that builds are manual}
+
+The firmware is written for the Arduino core for ESP32. Every build uses painlessMesh, ArduinoJson (version~7 API) and Preferences. The gateway adds LovyanGFX, WiFiManager, and PubSubClient, HTTPClient or coap-simple according to the protocol, with SD for the spool; the node adds drivers only for the enabled sensors (DHT, OneWire with DallasTemperature, Adafruit BME280, BME680 and SGP30, MPU6050 with I2Cdev, LiquidCrystal\_PCF8574). On the server side the stack uses the \texttt{eclipse-mosquitto} and \texttt{nodered/node-red} images at the \texttt{latest} tag and \texttt{influxdb:2.7}. Documentation is built with MkDocs and deployed to GitHub Pages by a workflow on every push to the main branch.
+
+\verify{no version numbers are recorded for the Arduino core or any library, and two Docker images are unpinned; record the versions actually used for Table~\ref{tab:software} before submission}
+
+\subsection{Student task units}
+The accompanying manual leads students through the kit in order: hardware assembly and per-sensor bring-up, display and module configuration, protocol setup, integration testing, and finally a choice between AWS IoT Core and the self-hosted stack, with troubleshooting pages for hardware and software faults. Table~\ref{tab:lab} turns that order into timed task units. The units also form four levels of difficulty: reading one sensor and interpreting its units and failure behaviour; modifying the payload and checking that the source is identified; comparing paths or routing readings to local or cloud storage; and posing a domain question with a sampling and data-quality plan and extending a sensor or interface. Task unit 6 is repeated for each interface (analogue, I$^2$C, UART), which is how the extension tasks of Sec.~\ref{sec:versatility} are run.
+
+\verify{the task sequence is a proposal until students have run it; times and the pilot in Sec.~\ref{sec:pilot} supply the evidence}
+
+\need{DATA}{timings for the lab sequence in Table~\ref{tab:lab}, from students running it}
+
+\begin{table*}[!t]
+\caption{Lab sequence}
+\label{tab:lab}
+\centering\footnotesize
+\begin{tabularx}{\textwidth}{@{}l Y l Y l@{}}
+\hline
+Task & Objective & Hardware & Expected output & Time (min) \\
+\hline
+1. Board bring-up and flashing & Serial ``hello'' & ESP32 & serial output & \needc \\
+2. Sensor read & Read DHT, interpret units and faults & DHT22 & temperature/humidity & \needc \\
+3. Mesh & Node $\rightarrow$ root display & 2 ESP32 + TFT & values on TFT & \needc \\
+4. Local data path & Publish to Mosquitto $\rightarrow$ Node-RED $\rightarrow$ InfluxDB & host with Docker & time-series record & \needc \\
+5. Cloud path & Publish to AWS IoT Core & AWS account & message in test client & \needc \\
+6. Extension & Add a sensor or modify the payload & project-specific & custom & \needc \\
+\hline
+\end{tabularx}
+\end{table*}
+
+\subsection{Design decisions and challenges encountered}
+\need{TEXT}{a lesson for students in each row of Table~\ref{tab:challenges}}
+
+\begin{table*}[!t]
+\caption{Design challenges and lessons}
+\label{tab:challenges}
+\centering\footnotesize
+\begin{tabularx}{\textwidth}{@{}Y Y Y Y@{}}
+\hline
+Challenge & Cause & How we handled it & Lesson for students \\
+\hline
+Invalid sensor reads appear as 0.0 & NaN replaced by 0.0 & The old mesh sketch sent 0.0 so the hub kept receiving packets; the framework now leaves out the invalid field and clears its bit in the validity mask (Table~\ref{tab:payload}) & \needc \\
+ArduinoJson 6 vs 7 API mismatch & unpinned libraries & The root sketch uses the version-7 \texttt{JsonDocument} type, the node sketch the version-6 \texttt{StaticJsonDocument}, and the manual asks for version 6.x; the library version has to be pinned & \needc \\
+Mismatched ports/intervals across examples & settings scattered across sketches & \needc & \needc \\
+Hard-coded LAN IP in flows & example defaults & \needc & \needc \\
+Anonymous MQTT and fixed secrets & convenience defaults & \needc & \needc \\
+\multicolumn{4}{@{}p{0.97\textwidth}@{}}{\addph{Anticipated interface faults to confirm in the interface tests: analogue non-linearity and noise (the build already rejects ADC2 pins), 5\,V sensors on 3.3\,V pins, floating inputs on SPI sensors}} \\
+\multicolumn{4}{@{}p{0.97\textwidth}@{}}{\addph{Add problems you actually hit while building: wiring, brownouts, Wi-Fi channel conflicts, display pins}} \\
+\hline
+\end{tabularx}
+\end{table*}
+
+\need{TEXT}{introduce the two development phases below (single-node cloud telemetry; then split sensor node + touchscreen HMI/gateway) and say which challenges the lab sequence turns into student lessons}
+
+\begin{table*}[!t]
+\caption{Development challenges, phase~1: single node with Wi-Fi portal, display and SD logging}
+\label{tab:dev-phase1}
+\centering\footnotesize
+\begin{tabularx}{\textwidth}{@{}l Y Y Y Y@{}}
+\hline
+\# & Challenge & Cause & How we handled it & Lesson for students \\
+\hline
+1 & Hard-coded credentials and static boot & Initial code forced a rigid connection using \texttt{secrets.h}, with no UI fallback to change Wi-Fi credentials in the field & Integrated \texttt{WiFiManager} for dynamic AP mode and captive-portal credential storage in NVS & \needc \\
+2 & Portal skipped because of stored NVS data & ESP32 kept previously saved Wi-Fi credentials in flash, so \texttt{wm.autoConnect()} bypassed the configuration portal & Temporarily added \texttt{wm.resetSettings()} at the start of \texttt{setup()} to wipe old configuration and force the AP portal & \needc \\
+3 & Invalid pin choice (DHT on GPIO~35) & GPIO~35 is input-only on the ESP32 and cannot drive the sensor's bidirectional start signal & Moved the DHT data line to GPIO~4, a bidirectional pin & \needc \\
+4 & Blank, unresponsive OLED during setup & \texttt{autoConnect()} is blocking, so execution never reached display initialization and updates & Added a WiFiManager AP callback (\texttt{wm.setAPCallback}) that updates the OLED on entering configuration mode & \needc \\
+5 & Garbled serial output and screen static & Serial-monitor baud-rate mismatch, or electrical instability / power brownouts during high-current operation & Confirmed the serial monitor was at 115200 baud and addressed shared-bus and power stability & \needc \\
+6 & System hangs, black OLED box & Simultaneous heavy current draw (Wi-Fi radio, SD card initialization spikes, OLED) pulling the supply below operating thresholds, or I2C address mismatch (0x3C vs 0x3D) & Check power supplies, isolate peripherals (e.g., remove SD/MPU while debugging), confirm I2C wiring and addresses & \needc \\
+\hline
+\end{tabularx}
+\end{table*}
+
+\verify{phase~1 rows 5--6 were recommendations, not confirmed fixes: state which root cause was actually measured or observed}
+
+\begin{table*}[!t]
+\caption{Development challenges, phase~2: split sensor node and touchscreen HMI/edge gateway}
+\label{tab:dev-phase2}
+\centering\footnotesize
+\begin{tabularx}{\textwidth}{@{}l Y Y Y Y@{}}
+\hline
+\# & Challenge & Cause / technical reality & Resolution / architectural approach & Lesson for students \\
+\hline
+1 & Web technology vs embedded GUI misconception & Assumed the touchscreen could render an HTML/CSS/JavaScript interface; a microcontroller lacks the RAM and CPU for a browser engine & Moved to LVGL with TFT\_eSPI for native touch widgets on the ILI9488 display & \needc \\
+2 & Rigid compile-time configuration & \texttt{PROTOCOL\_MODE} and \texttt{USE\_SECURITY} are preprocessor macros and cannot change at runtime via touch & Refactored the macros into mutable globals (\texttt{protocol\_mode}, \texttt{use\_cloud}) updated by LVGL dropdown and switch callbacks & \needc \\
+3 & Conditional UI state locking & Needed to prevent the invalid CoAP + Cloud combination in the interface (CoAP targets a local server only) & LVGL \texttt{LV\_EVENT\_VALUE\_CHANGED} callbacks set \texttt{LV\_STATE\_DISABLED} on the Cloud switch and force it off when CoAP is selected & \needc \\
+4 & Inter-ESP32 communication and connection tracking & Second ESP32 for sensors needs a low-latency wireless link, and connectionless protocols have no socket state to show a node dropped offline & ESP-NOW for peer-to-peer telemetry; heartbeat watchdog (\texttt{last\_heartbeat}, 10\,s timeout) driving a virtual red/green status LED on the UI & \needc \\
+5 & On-screen Wi-Fi entry vs memory overhead & A touchscreen QWERTY keyboard in LVGL costs significant flash/RAM and UI complexity & Mapped a ``Setup Wi-Fi'' button to \texttt{wm.startConfigPortal()}, so credentials are entered on a phone or PC browser via a temporary AP & \needc \\
+6 & Data loss during Wi-Fi outages & Sending directly from the gateway drops packets when the router or internet fails & Store-and-forward on the SD card (\texttt{/buffer.json}): queue JSON payloads offline and flush once \texttt{WiFi.status() == WL\_CONNECTED} & \needc \\
+7 & Shared SPI bus contention (LCD, touch, SD) & ILI9488 display, XPT2046 touch controller and SD reader share the ESP32 SPI bus, risking bus locks or initialization failures & Distinct chip-select pin per peripheral (e.g., \texttt{SD\_CS} on GPIO~5, separate from the LCD and touch CS pins) and clean SPI transaction management & \needc \\
+\hline
+\end{tabularx}
+\end{table*}
+
+\decide{UPDATE (authors' answers): the unified gateway will be built before submission, and the touchscreen is for reviewing nodes and data, not for switching protocols, so the phase-2 rows on touch-driven protocol and cloud switching describe work that is not part of the final design (confirm). The single-node multi-protocol sketch (\texttt{PROTOCOL\_MODE}) and painlessMesh multi-node sensing were developed and tested as two separate tracks; the unified mesh-to-MQTT/AWS gateway (Sec.~III-E) remains the item to build. Describe them as separate validated tracks until it exists. Phase~2 details conflict with the outline and must be reconciled before submission: (a) display is described as ILI9488 480$\times$320 with TFT\_eSPI/LVGL, but Table~\ref{tab:components} and Sec.~III-D name ESP32-3248S035 (ST7796) and LovyanGFX; (b) sensor-to-gateway link is ESP-NOW with heartbeat watchdog, but the outline says painlessMesh and explicitly not ESP-NOW; (c) DHT pin: GPIO~27 on the mesh sensor nodes, GPIO~14 on the single-node multi-protocol sketch and GPIO~4 on the phase-1 OLED prototype (moved from input-only GPIO~35); these are different builds, so state each one in Fig.~\ref{fig:wiring} and the text instead of treating them as a conflict; (d) phase 1 used an I2C OLED, phase 2 a 16x2 LCD, outline a TFT; (e) store-and-forward on the SD card should be reflected in the gateway buffering description in Sec.~III-E}
+
+The board choice followed a comparison of Arduino boards, the Raspberry~Pi and the ESP family. Classic Arduino boards are simple and well supported but have little processing power and memory (for example 2\,KB of RAM on the Uno) and no built-in wireless, so a Wi-Fi module has to be added. The Raspberry~Pi is a small Linux computer with far more processing power, but it draws more power, costs more, is larger and is not designed for real-time tasks. The ESP32 combines a dual-core processor of up to 240\,MHz, built-in Wi-Fi and Bluetooth and up to 520\,KB of SRAM at a low price, which makes it a versatile starting point for connected sensing.
+
+\verify{the comparison comes from the team's notes (internet research); check the quoted specifications against the vendors' data sheets before they are cited}
+
+\need{TEXT}{1--2 paragraphs on why painlessMesh, why Node-RED, why AWS (design rationale)}
+
+\subsection{Cost and bill of materials}
+\done{NEED -- TABLE: priced bill of materials, Table~\ref{tab:bom}; receipts are still needed to replace the median prices}
+
+\begin{table}[!t]
+\caption{Priced bill of materials (Pakistan retail prices, converted at Rs 276.5 per US\$)}
+\label{tab:bom}
+\centering\scriptsize
+\begin{tabularx}{\columnwidth}{@{}Y l r r Y@{}}
+\hline
+Part & Qty & Rs & US\$ & Source and basis \\
+\hline
+ESP32 DevKit (WROOM-32) & 1 & 1,075 & 3.89 & Pakistan store, price quoted by the authors \\
+ESP32-3248S035 board (gateway) & 1 & 4,800 & 17.35 & Pakistan store, price quoted by the authors \\
+DHT22 / AM2302 sensor & 1 & 865 & 3.13 & Median of four listings, Rs 784--950 \\
+MPU6050 (GY-521) module & 1 & 380 & 1.37 & Median of six listings, Rs 220--420 \\
+16$\times$2 LCD (HD44780) & 1 & 320 & 1.16 & Median of five listings, Rs 280--430 \\
+PCF8574 I$^2$C backpack & 1 & 185 & 0.67 & Median of two listings, Rs 175--195 \\
+Breadboard, 830 points & 1 & 250 & 0.90 & Median of three listings, Rs 150--265 \\
+Jumper wires, 40 pcs & 1 & 181 & 0.65 & Median of two listings, Rs 170--192 \\
+USB data cable (micro USB) & 1 & 215 & 0.78 & Median of three listings, Rs 130--290 \\
+5\,V / 2\,A power supply & 1 & 250 & 0.90 & Median of three listings, Rs 230--300 \\
+\hline
+Mesh sensor node (ESP32, DHT22, breadboard, wires, cable, supply) & & & 10.25 & Sum of rows above \\
+Mesh root / gateway (ESP32-3248S035, cable, supply) & & & 19.03 & Sum of rows above \\
+Single-node multi-protocol build (adds MPU6050, LCD, backpack) & & & 13.45 & Sum of rows above \\
+Class set: 1 gateway + 4 sensor nodes & & & 60.03 & Sum, assumed set size \\
+\hline
+\end{tabularx}
+\fxkey Original rupee prices are in the Rs column.
+\end{table}
+
+\decide{(a) prices are Pakistan retail listings found online on 15 November 2026 and change often; the ESP32 and gateway prices are the authors' own quotes, the rest are medians of the listings found, with outliers (for example a Rs 2,500 branded DHT22) left out; replace each median with the price actually paid and add the store and receipt date; (b) the exchange rate Rs 276.5 per US\$ is implied by the two quoted prices (Rs 1,075 = \$3.89, Rs 4,800 = \$17.35); (c) the class set of one gateway and four nodes is an assumption, state the real set size; (d) a cheap micro-USB cable may be charge-only, and programming needs a data cable; (e) the power bank option, the battery shield and the other modules (ADXL335, multiplexer, camera, microphones) are not priced; (f) shipping, tax and import duty are not included}
+
+\done{NEED -- TEXT: cost comparison drafted below; define what one kit is before submission}
+
+At local retail prices a mesh sensor node costs about \$10, the display gateway about \$19 and the single-node multi-protocol build about \$13 (Table~\ref{tab:bom}). A set of one gateway and four nodes is about \$60. Published figures for other platforms are per student station and include different hardware: about \$30--35 for a Particle Photon kit, under \$69 for a Pico~W with a custom HAT, about \$81 per MoleNet node and about \$185 per SCADA station~\cite{peytonjones2020,kelhala2024,dede2025,smarthome2026}.
+
+\decide{define what one ``student kit'' is (one node, node plus gateway, or a team set) before comparing with those per-station figures, and replace the approximate euro conversion (EUR 1 = US\$ 1.15, from undated converter pages) with the rate on a stated date; the comparison must say that the prices are Pakistani retail and the published ones are not}
+
+% =====================================================================
+\section{Experimental Evaluation}
+\label{sec:eval}
+
+\subsection{Evaluation framework}
+\label{sec:evalframework}
+The kit is evaluated along the dimensions that the educational IoT literature uses, so that results can be set beside published ones at the end of this section (Sec.~\ref{sec:litcompare}). Quantitative measures cover communication performance, energy, memory, stability, cost and student outcomes. Qualitative measures cover usability, student feedback, completed projects, capabilities and the faults met during development. Because flexibility is the kit's main claim and has no standard metric, it is evaluated through extension tasks and a coverage matrix (Sec.~\ref{sec:versatility}). Table~\ref{tab:evalframework} lists each metric, how it is measured here and where the literature used it.
+
+\begin{table*}[!t]
+\caption{Evaluation framework: metrics, method and literature precedent}
+\label{tab:evalframework}
+\centering\scriptsize
+\begin{tabularx}{\textwidth}{@{}l Y Y Y l@{}}
+\hline
+Metric & What it shows & How measured here & Precedent & Kind \\
+\hline
+Delivery ratio (mesh) & Reliability of sensing nodes & Sequence numbers, per node count and hop depth & \cite{santos2022,afifie2021} & Quant. \\
+Delay by node count and hops & Cost of multi-hop routing & Method chosen in Sec.~\ref{sec:method} & \cite{santos2022,afifie2021} & Quant. \\
+Reconnection and self-healing time & Behaviour when a node or relay drops & Power-cycle a node, remove a relay & \cite{afifie2021} & Quant. \\
+Protocol latency and success vs payload & Cost of MQTT, CoAP and HTTP & \texttt{PROTOCOL\_MODE}, same board and network & \cite{yamin2024,dizdarevic2021} & Quant. \\
+Energy per protocol and workload & Protocol cost on the battery & Current logging, cooldown between runs & \cite{quartinieri2026} & Quant. \\
+Runtime and sleep current & Battery life by role & Current traces, battery run & \cite{dede2025} & Quant. \\
+Free memory per protocol & Fit on small microcontrollers & Free heap and flash per mode and node role & \cite{dizdarevic2021} & Quant. \\
+Local vs AWS timing and outages & Cost of the cloud path & Stage timestamps, Internet-down and LAN-down tests & ours & Quant. \\
+24-hour stability & Long-run reliability & Sequence-numbered run with restart log & ours & Quant. \\
+Cost per unit and saving & Affordability & Priced bill of materials against commercial kits & \cite{kelhala2024,dede2025,peytonjones2020,smarthome2026} & Quant. \\
+Concept gain & Learning effect & Pre/post quiz on matched concepts & \cite{andrada2020} & Quant. \\
+Survey ratings & Satisfaction, confidence, interest & Short entry/exit Likert survey & \cite{smarthome2026,abraham2019} & Quant. \\
+Help level, time and errors per unit & Ease of use & Observer log per lab unit; time to first valid telemetry is new & \cite{abraham2019} & Quant. \\
+Rubric levels & Depth of student work & Limited / satisfactory / mastered per unit & \cite{peytonjones2020} & Qual. \\
+Student feedback and projects & Acceptance and reuse & Comments, completed student projects & \cite{abraham2019,dede2025} & Qual. \\
+Extension tasks & Flexibility & Files, lines, minutes, first-try success & \cite{peytonjones2020} & Both \\
+Coverage matrix & Flexibility & Share of protocol/back-end/topology combinations passing end to end & ours & Quant. \\
+Sensor interface coverage & Flexibility & One reference sensor per wiring interface (single-wire, 1-Wire, analogue, I$^2$C, SPI, UART): valid readings, sample rate, effort to add & ours & Both \\
+Tier separation and compatibility & Swappable parts, pins, radios & Swap a back end or sensor; list pins and radios & \cite{dizdarevic2021,hercog2023,dede2025} & Qual. \\
+Replacement effort & Repairability from local parts & Time and cost to replace a failed node from local stock and restore its configuration & ours & Both \\
+Fault classification & Where students go wrong & Challenges table by cause: code, hardware specification, component & \cite{schatz2024} & Qual. \\
+\hline
+\end{tabularx}
+\end{table*}
+
+\verify{each precedent entry comes from the team's literature notebook and must be checked in the cited paper; entries marked ``ours'' have no precedent among the sources reviewed}
+
+\subsection{Methodology}
+\label{sec:method}
+\done{REUSE -- Sec.~IX.A--B and Table 9 of the current paper for metric definitions; carried into Table~\ref{tab:metrics}}
+
+Metric definitions are fixed before any measurement (Table~\ref{tab:metrics}). Latency must name its start and end events: one-way latency needs synchronised clocks or a receiver-side timestamp tied to a measured clock offset, whereas a round trip needs a request and a measured response. Packet loss uses unique sequence numbers and a stated denominator. Uptime says whether it means powered-on time, connected time or successful sample delivery. Current names the instrument, sampling rate, supply voltage, radio state and whether peaks are captured, and runtime names the battery and the cutoff criterion.
+
+\begin{table*}[!t]
+\caption{Evaluation metrics: definitions and the records they need}
+\label{tab:metrics}
+\centering\scriptsize
+\begin{tabularx}{\textwidth}{@{}l Y Y@{}}
+\hline
+Metric & Definition & Records required \\
+\hline
+Delivery ratio & Unique sequence-numbered samples received divided by samples sent in a stated interval & Sender and receiver logs, sequence range, node count, restart and outage records \\
+End-to-end delay & Receiver timestamp minus sender timestamp with a measured clock offset, or a clearly labelled round-trip duration & Timestamp source, synchronisation method, raw paired records, clock-offset estimate \\
+Freshness & Age of the last valid sample at the display or application & Sampling schedule, receive and display timestamps, valid and invalid flags \\
+Reconnection time & Time from a defined network interruption to the first subsequent valid sample & Interruption start and end, reconnection events, packet log, repetitions \\
+Uptime & Fraction of planned powered time during which the chosen service criterion is met & Planned schedule, service criterion, outage log, unplanned restarts \\
+Current and energy & Current distribution and integrated energy over a defined workload & Calibrated instrument, shunt and set-up, sample rate, voltage, workload, raw trace \\
+Battery runtime & Time from a fully specified initial charge to a predefined cutoff under a fixed workload & Battery model and capacity, charge protocol, load, cutoff voltage, repetitions \\
+Time to first valid telemetry & Elapsed participant time from task start to a verified correct record at the target & Task instructions, participant experience, screen or log capture, assistance events \\
+\hline
+\end{tabularx}
+\end{table*}
+
+The framework writes the raw material for these metrics itself (Table~\ref{tab:streams}), on the serial port and optionally to the SD card, and every metric is computed after the run from the logs; nothing is computed on the device. A clock probe posts the gateway's UTC time to the Node-RED flow once per run so that the offset can be reported. The run identifier, firmware commit and library versions in \texttt{mesh\_config.h} are printed in the header of every log, so each log file identifies the firmware that produced it.
+
+\begin{table*}[!t]
+\caption{Log streams written by the framework}
+\label{tab:streams}
+\centering\scriptsize
+\begin{tabularx}{\textwidth}{@{}l l Y@{}}
+\hline
+Stream & One row per & Main columns \\
+\hline
+RUN & run (node and gateway) & run id, firmware commit, library versions, schema, protocol, destination, boot count, reset reason, queue store \\
+RX & record received from the mesh & receive UTC and \texttt{millis()}, sender, \texttt{nodeId}, \texttt{seq}, \texttt{boot}, hop depth, parse result, bytes, mesh time \\
+FWD & forward attempt & \texttt{nodeId}, \texttt{seq}, protocol, destination, start and end \texttt{millis()}, result code, retries, bytes sent, TLS time, queued flag \\
+EVT & state event & Wi-Fi, MQTT and network up or down, queue drop, spool write, flush start and end, clock probe, boot and mesh changes \\
+SYS & 60\,s & free and minimum heap, queue depth, spool and backlog counts, nodes, RSSI, sent, failed, dropped, received, malformed, possible duplicates \\
+TOPO & 60\,s & hop depth of every node in the mesh \\
+TX (node) & record sent & the JSON record, plus event lines for boot, mesh changes, time adjustments and send failures \\
+\hline
+\end{tabularx}
+\end{table*}
+
+\need{TEXT}{test conditions (placement, distance, interval, payload size, repetitions)}
+
+\decide{protocol comparison design, following the energy study: run all protocols on the same board, with the same payload sizes, rates and network, separate runs by a cooldown, and test differences with non-parametric tests (Kruskal--Wallis with pairwise Mann--Whitney tests and a multiple-comparison correction)~\cite{quartinieri2026}. Versatility is measured by extension tasks (add a sensor, add a node, switch protocol, switch back end, change the payload; record files edited, lines changed, minutes and first-try success) and by the share of protocol, back-end and topology combinations that pass an end-to-end test. \verify{the statistical procedure is quoted from the team's literature notebook; confirm it in the thesis}}
+
+Delay is measured with timestamps added at each stage of the path. In the prototype the sending node stamps each message, the receiving node stamps its arrival, and an AWS IoT rule adds the cloud arrival time; a Lambda function then subtracts the sender's timestamp from the cloud arrival time and stores one JSON record per message in S3, from which MATLAB plots the series. The project log calls this value round-trip time, but a sender-to-cloud difference is a one-way uplink estimate and is valid only if the clocks agree. Packet-level behaviour was inspected with Wireshark by placing a laptop software access point, with a USB Wi-Fi adapter for the uplink, between the nodes and the internet, because ordinary Wi-Fi cards cannot capture other devices' frames. One-way delay between two devices additionally requires a clock-offset method, which is still to be chosen (a prior mesh study logs arrival timestamps over the nodes' serial ports on one host and computes node-to-node offsets~\cite{afifie2021}); sequence numbers (Sec.~III-H) are required to compute delivery ratio.
+
+\decide{choose the delay method before any run: (a) round-trip time measured on the sending board alone, as Yamin et al.\ do on one ESP32-C3~\cite{yamin2024}, needs no clock agreement but gives round trip only; (b) the painlessMesh delay-measurement calls used by Santos et al.~\cite{santos2022} estimate delay by ping-pong without synchronised clocks, but only between mesh nodes; (c) one-way delay between devices, as in NoteLab~\cite{dizdarevic2021}, needs synchronised clocks, for example NTP or SNTP, whose accuracy has to be stated; (d) serial-port timestamps on one host~\cite{afifie2021}. Which of (a)--(d) apply to which stage (mesh hop, gateway, broker, AWS) is part of Table~\ref{tab:localcloud}. \verify{check each method against its source; only what a source states is claimed, and nothing is claimed about how NoteLab handled its clocks}}
+
+\decide{the sensor nodes have no NTP, so node timestamps are not available; the gateway or the database stamps each reading on receipt. That times the stages after the mesh (gateway to broker to database) but not the mesh hop. For the mesh hop, painlessMesh keeps a shared mesh time and has its own delay measurement; check both in the library documentation before choosing, since the delay method has to be fixed before any run. \verify{painlessMesh time and delay calls are quoted from memory and from the Santos et al.\ summary}}
+
+\decide{earlier prototype measurements exist (about 1.2\,s average source-to-cloud timestamp difference, which the log calls round-trip time but which is a one-way estimate, about 400-byte payloads, 15.37/14.45\,Mbps hotspot speed test, and a 24-hour TCP run of 17,280 frames) but come from the TCP master/slave prototype and are excluded from the results until re-measured on the final system, as the outline specifies}
+
+\done{NEED -- TABLE: reproducibility record per test; template below, one filled record per test run}
+
+\begin{table}[!t]
+\caption{Reproducibility record kept for every test run}
+\label{tab:repro}
+\centering\scriptsize
+\begin{tabularx}{\columnwidth}{@{}l Y@{}}
+\hline
+Item & What to record \\
+\hline
+Source & Date, source commit, operating system \\
+Toolchain & Arduino IDE and core version, library versions \\
+Services & Docker Engine and Compose versions, container image tags \\
+Network & Host address, topology, distances, Wi-Fi channel environment \\
+Hardware & Board and sensor models, power supply, antenna placement \\
+Test & Exact test path, sampling schedule, repetitions, raw serial, broker and cloud logs (redacted) \\
+Cloud & Region, certificate and policy set-up at a safe level, topic, rule and action, cost controls \\
+\hline
+\end{tabularx}
+\end{table}
+
+\subsection{Mesh delivery and delay}
+\need{DATA}{staged node counts (1, 2, 4, more); direct vs relayed paths; sequence-numbered samples; clock-offset method}
+
+The mesh study starts from fixed node and root firmware identified by commit. Node counts are staged from 1 to 4, the number of nodes available, so no result applies beyond four nodes with a topology record that separates direct from relayed paths. Sample interval, payload size, placement, antenna orientation, distance, obstruction, Wi-Fi channel environment and supply are fixed or varied on purpose. Each sample carries a node identifier, a monotonic sequence number and a validity flag, which the current payload lacks. Each condition is repeated and the raw sender and gateway logs are kept, including controlled interruptions such as power-cycling a node or removing a relay. Reports give node count and sample count alongside median and percentile delay, delivery ratio, reconnection time and the handling of missing data. The four-column display limit is judged separately from mesh capacity, because a receiver may handle more nodes than it can draw.
+
+\figph{fig:delay}{End-to-end delay vs node count / hop depth.}{\need{FIGURE}{Figure~\ref{fig:delay}. Boxplots of end-to-end delay vs node count / hop depth}}
+
+\figph{fig:pdr}{Delivery ratio (PDR) per condition.}{\need{FIGURE}{Figure~\ref{fig:pdr}. Delivery ratio (PDR) bar chart per condition}}
+
+\need{DATA}{interruption tests (power-cycle a node, remove a relay), reconnect time}
+
+\subsection{Protocol comparison: MQTT vs CoAP vs HTTP}
+\need{DATA}{same payload and rate, using the \texttt{PROTOCOL\_MODE} sketch; latency, bandwidth, success rate}
+
+\figph{fig:protocol}{Latency/throughput vs payload size for MQTT, CoAP and HTTP.}{\need{FIGURE}{Figure~\ref{fig:protocol}. Latency/throughput vs payload size (e.g., 10\,B to 1\,KB)}}
+
+\subsection{Memory and resource use}
+\need{DATA}{free heap and flash/RAM use of the sketch for each \texttt{PROTOCOL\_MODE} (MQTT, HTTP, CoAP), with and without TLS, and for a mesh sensor node and the mesh root; compare with the literature, where HTTP used more free heap than MQTT on a smaller microcontroller~\cite{dizdarevic2021}}
+
+\verify{the heap comparison is quoted from the team's literature notebook and the microcontroller there is not an ESP32; confirm before comparing}
+
+\subsection{Local vs cloud path}
+\need{DATA}{stage timestamps for broker receipt, Node-RED processing, InfluxDB write, AWS broker receipt; outage test (Internet down vs LAN down)}
+
+The local and AWS paths are measured as separate endpoints with equal payloads, sample rates, sender hardware and duration, and each AWS measurement states whether it ends at broker receipt or at a downstream rule action. On the local path, broker receipt, Node-RED processing and the InfluxDB write are timed separately. Offline behaviour is tested by cutting Internet access while the local network stays up, and then by cutting the local network too; these are different failures, since an AWS client cannot reach its endpoint without the Internet while the local stack can keep running. The unified gateway stores readings during an outage and uploads them afterwards, so the outage tests check that no reading is lost and that the upload order and duplicates are handled; the claim rests on the tested build.
+
+\need{TABLE}{Table~\ref{tab:localcloud}. Local vs AWS: median/percentile delay, loss, recovery time, operating effort}
+
+\begin{table}[!t]
+\caption{Local vs AWS path}
+\label{tab:localcloud}
+\centering\scriptsize
+\begin{tabularx}{\columnwidth}{@{}l Y Y Y Y@{}}
+\hline
+Path & Median / percentile delay & Loss & Recovery time & Operating effort \\
+\hline
+Local & \needc & \needc & \needc & \needc \\
+AWS & \needc & \needc & \needc & \needc \\
+\hline
+\end{tabularx}
+\end{table}
+
+\subsection{Energy and runtime}
+\need{DATA}{current traces for leaf node, relay node and TFT gateway; battery runtime; no deep sleep implemented}
+
+Mesh nodes keep the radio active for routing and do not sleep, so energy is measured under the real relay and sampling workload, not inferred from nominal figures. Each device is classed as leaf, relay or root, with its connected peers and traffic rate recorded, and current is sampled fast enough to catch radio peaks. The gateway is measured separately from the sensor nodes, since its backlight, touch controller and relay work change consumption, and steady-state and transient behaviour are both reported with the instrument uncertainty. Battery capacity alone does not give runtime without conversion losses, regulator efficiency, temperature and load profile, so runtime tests use a controlled charge procedure and a stated cutoff.
+
+\figph{fig:energy}{Current (mA) over time for each device role.}{\need{FIGURE}{Figure~\ref{fig:energy}. Current (mA) over time for each device role}}
+
+\need{TEXT}{decide whether to implement deep sleep for leaf nodes or state it as future work}
+
+\decide{measurement set-up and run order: a prior ESP32 energy study samples current with an INA226 monitor on the I$^2$C bus and logs it through a separate microcontroller to a PC, and shows that consecutive runs without a pause bias the results while a 60\,s cooldown between runs removes the bias~\cite{quartinieri2026}; adopt the same cooldown for the protocol and energy runs, or justify a different one}
+
+\subsection{Long-run stability}
+\need{DATA}{24-hour (or longer) run with sequence-numbered samples, uptime and restart log. Historical TCP prototype numbers (17,280 frames, $\sim$1.2\,s) stay excluded unless re-measured}
+
+\subsection{Student pilot study}
+\label{sec:pilot}
+\need{DATA}{participants ($n = $ \blank, majors, prior experience), task, kit vs baseline tutorial, time to first valid telemetry, errors, help requests, self-efficacy survey}
+
+\decide{pilot design, informed by how the surveyed course papers evaluated students. Reported practice: a single-group pre-test and post-test with matched concept questions~\cite{andrada2020}; Likert surveys on satisfaction, career interest and tool familiarity at entry and exit~\cite{smarthome2026,abraham2019}; rubric levels (limited, satisfactory, mastered) for graded work~\cite{peytonjones2020}; and the share of students finishing ``with little or no help''~\cite{abraham2019}. Typical cohorts are about 19--36 students. None of the sources reports a stopwatch time to first success, so time to first valid telemetry would be a new measure and has to be defined here (start event, stop event, who records it). Propose: concept pre/post quiz, help level per task unit, time per unit, errors, short usability and self-efficacy survey, and a count of extensions each team added. Without a control group, state the comparison as single-group gain and, if available, self-reported earlier-cohort effort, not as time saved. Time alone is not enough, since a faster prototype may skip validation or security steps, so record errors and omitted steps with the time}
+
+\verify{every figure and instrument in this note comes from the team's literature notebook and must be checked in the cited paper}
+
+\figph{fig:survey}{Pre/post test or survey results.}{\need{FIGURE}{Figure~\ref{fig:survey}. Pre/post test or survey results}}
+
+\need{TEXT}{ethics/IRB statement. \verify{with your institution}}
+
+\subsection{Versatility and extensibility}
+\label{sec:versatility}
+The kit claims that any sensor, protocol, topology or back end can be added. This is tested with defined tasks. Table~\ref{tab:extension} records the effort of each extension task, and Table~\ref{tab:coverage} records which combinations of protocol, back end and topology pass an end-to-end test. CoAP reaches AWS through an EC2 server and not through IoT Core, which has no native CoAP endpoint.
+
+\need{DATA}{run each extension task with a student or team member who did not write the code; record files edited, lines changed, minutes and whether it worked first time}
+
+\begin{table}[!t]
+\caption{Extension tasks and effort}
+\label{tab:extension}
+\centering\scriptsize
+\begin{tabularx}{\columnwidth}{@{}Y l l l l@{}}
+\hline
+Task & Files & Lines & Min. & First try \\
+\hline
+Add a single-wire sensor & \needc & \needc & \needc & \needc \\
+Add an analogue sensor & \needc & \needc & \needc & \needc \\
+Add an I$^2$C sensor & \needc & \needc & \needc & \needc \\
+Add an SPI sensor & \needc & \needc & \needc & \needc \\
+Replace a failed node (new board, same configuration) & \needc & \needc & \needc & \needc \\
+Add a UART sensor & \needc & \needc & \needc & \needc \\
+Add a mesh node & \needc & \needc & \needc & \needc \\
+Switch protocol (MQTT/HTTP/CoAP) & \needc & \needc & \needc & \needc \\
+Switch back end (local/AWS) & \needc & \needc & \needc & \needc \\
+Change the payload & \needc & \needc & \needc & \needc \\
+\hline
+\end{tabularx}
+\end{table}
+
+\begin{table}[!t]
+\caption{Coverage: combinations tested end to end}
+\label{tab:coverage}
+\centering\scriptsize
+\begin{tabularx}{\columnwidth}{@{}l l l Y@{}}
+\hline
+Protocol & Back end & Topology & Result \\
+\hline
+MQTT & Local & Single node & \needc \\
+MQTT & Local & Mesh & \needc \\
+MQTT & AWS & Single node & \needc \\
+MQTT & AWS & Mesh & \needc \\
+HTTP & Local & Single node & \needc \\
+HTTP & Local & Mesh & \needc \\
+HTTP & AWS & Single node & \needc \\
+HTTP & AWS & Mesh & \needc \\
+CoAP & Local & Single node & \needc \\
+CoAP & Local & Mesh & \needc \\
+CoAP & AWS (EC2 server) & Single node & \needc \\
+CoAP & AWS (EC2 server) & Mesh & \needc \\
+\hline
+\end{tabularx}
+\end{table}
+
+\need{TEXT}{result as ``N of M combinations pass'', with the pass criterion (for example delivery ratio above a stated threshold)}
+
+A sensor named in the manual is not necessarily integrated in every path, so the supported inventory is shown as a maturity matrix (Table~\ref{tab:maturity}): tested in a path, present in a separate example, guide only, incomplete, or absent.
+
+\begin{table}[!t]
+\caption{Sensor and module maturity}
+\label{tab:maturity}
+\centering\scriptsize
+\begin{tabularx}{\columnwidth}{@{}Y Y Y@{}}
+\hline
+Sensor or module & Maturity & Where \\
+\hline
+DHT22 & Tested in path & Mesh node and framework driver \\
+MPU6050 & Tested (single-node sketch) & Framework driver; mesh test pending \\
+BME280, BME680, SGP30, DS18B20 & Implemented, test pending & Framework drivers \\
+MQ gas sensors, extra analogue input & Implemented, test pending & Framework drivers \\
+MCP3008, MAX6675 (SPI) & Implemented, test pending & Framework drivers \\
+PMS5003, MH-Z19 (UART) & Implemented, test pending & Framework drivers \\
+ADXL335 (analogue) & Guide only & Use the analogue input driver \\
+Acoustic (I$^2$S microphones) & Not in the framework & Source notes hold capture and FFT sketches \\
+ESP32-CAM, voice module, I$^2$C multiplexer & Optional reference & Manual pages only \\
+Actuators & Absent & No actuator is demonstrated \\
+\hline
+\end{tabularx}
+\end{table}
+
+\verify{the status of the acoustic work: the manual page is incomplete but the project notes contain I$^2$S microphone and FFT sketches; confirm whether they belong in this table as tested}
+
+The framework's claim to accept many sensors is tested by interface. At least one sensor is attached through each wiring interface the driver layer supports, and Table~\ref{tab:interfaces} records what is implemented and what has been tested.
+
+\begin{table}[!t]
+\caption{Sensor interface coverage}
+\label{tab:interfaces}
+\centering\scriptsize
+\begin{tabularx}{\columnwidth}{@{}l Y Y@{}}
+\hline
+Interface & Sensors implemented in the driver layer & Test status \\
+\hline
+Single-wire digital & DHT22; plain digital input (PIR, reed switch, MQ digital pin) & DHT22 tested in the mesh node \\
+1-Wire & DS18B20, up to four on one bus & Pending \\
+Analogue (ADC1) & MQ gas sensors (MQ-2 to MQ-135), one extra analogue input & Pending \\
+I$^2$C & BME280, BME680, SGP30, MPU6050, 16$\times$2 LCD & MPU6050 tested in the single-node sketch \\
+SPI & MCP3008 external ADC, MAX6675 thermocouple amplifier & Pending \\
+UART & PMS5003 particulate sensor or MH-Z19 CO$_2$ sensor, one at a time & Pending \\
+\hline
+\end{tabularx}
+\end{table}
+
+For each interface the record covers the wiring, the driver, the sample rate reached, the share of valid readings (from the validity bits), the lines changed and the time a team needs to add the sensor. Each interface is run once through one reference path, for example MQTT to the local stack from a single node, and not crossed with every protocol, back end and topology.
+
+\verify{points from general ESP32 documentation to check before they are stated as fact: the ADC is non-linear and needs calibration against a reference; the default serial port used for USB is not free for a UART sensor, so the framework uses a second UART on pins 16 and 17; many UART sensors run at 5\,V and need level shifting to 3.3\,V. The build already rejects analogue sensors on ADC2 pins, which do not work while Wi-Fi is on}
+
+\decide{which of the implemented drivers will be tested and reported, at least one per interface; the paper claims only the interfaces actually tested. Also decide whether each is demonstrated in the mesh as well or only on a single node}
+
+\need{TEXT}{qualitative flexibility evidence: swapping one tier without changing the others, supported pins and radios, and the range of student projects; classify the faults in Tables~\ref{tab:challenges}, \ref{tab:dev-phase1} and~\ref{tab:dev-phase2} as code errors, hardware-specification errors or component defects~\cite{schatz2024}. \verify{check the fault categories in the source}}
+
+\subsection{Student proof-of-concept projects}
+\figph{fig:projects}{Student proof-of-concept projects.}{\need{FIGURE + TEXT}{2--3 real student projects with photos. the proposed designs are listed under Future Work; keep the ones actually built here and leave the rest there}}
+
+% =====================================================================
+\subsection{Comparison with the literature}
+\label{sec:litcompare}
+Results are compared with published values for the same metrics (Table~\ref{tab:litcompare}), and the kit's capabilities are compared with those of the platforms in Table~\ref{tab:platforms}. A published value is used as a benchmark only where the board, payload, rate and network are comparable; otherwise it is shown as context. Qualitative criteria (open source, mesh, offline mode, cloud option, protocols, student documentation) are compared from published specifications, since most of those kits cannot be obtained locally.
+
+\begin{table*}[!t]
+\caption{Our results against published values}
+\label{tab:litcompare}
+\centering\scriptsize
+\begin{tabularx}{\textwidth}{@{}l Y Y Y Y@{}}
+\hline
+Metric & Our result & Published value & Same conditions? & Reading \\
+\hline
+Protocol latency and success (ESP32) & \needc & WebSocket 34.73\,ms, MQTT QoS~0 37.99\,ms, Firebase 104.79\,ms on ESP32-C3~\cite{yamin2024} & \needc & \needc \\
+Local MQTT latency & \needc & roughly 3--5\,ms, ESP8266 to a Raspberry Pi broker~\cite{dizdarevic2021} & \needc & \needc \\
+Mesh delay, line of sight vs not & \needc & 1.82 vs 2.43\,ms (full mesh); 1.98 vs 2.58\,ms (partial)~\cite{afifie2021} & \needc & \needc \\
+Energy ordering of protocols & \needc & CoAP lowest, HTTP highest at 160\,B every 3\,s~\cite{quartinieri2026} & \needc & \needc \\
+Deep-sleep current & \needc & 15\,$\mu$A on MoleNet~\cite{dede2025} & \needc & \needc \\
+Cost per unit & \needc & $<$\$69, $\sim$\$81, $\sim$\$30--35, $\sim$\$185~\cite{kelhala2024,dede2025,peytonjones2020,smarthome2026} & \needc & \needc \\
+Concept gain (satisfactory pass rate) & \needc & 69.57\,\% before, 86.96\,\% after~\cite{andrada2020} & \needc & \needc \\
+Sensor interfaces supported & \needc & Connector and interface lists in Table~\ref{tab:connectors}~\cite{hercog2023,dede2025} & \needc & \needc \\
+Students needing little or no help & \needc & \needc & \needc & \needc \\
+\hline
+\end{tabularx}
+\fxkey Original prices: under \texteuro60 (Pico HAT) and about \texteuro70 (MoleNet).
+\end{table*}
+
+\need{TEXT}{1--2 paragraphs reading Table~\ref{tab:litcompare} and Table~\ref{tab:platforms} together: where the kit matches, exceeds or falls short, with the conditions that limit each comparison}
+
+\verify{published values are copied from the team's literature notebook; check each, and mark ``context only'' wherever conditions differ}
+
+% =====================================================================
+\section{Discussion, Limitations and Future Work}
+\label{sec:discussion}
+
+\subsection{Discussion}
+\rework{the discussion is drafted below from design intent; rewrite it around the measured results}
+
+The design holds a tension between flexibility and repeatability. Separate examples let students choose a protocol or service, but distributed configuration raises setup cost and invites confusion between paths. For a technically minded student this can be a learning objective; for a student whose research lies in interface or social-science questions it may be a barrier. Reduced infrastructure effort is therefore an intended benefit and not a demonstrated outcome, and a simpler onboarding layer would help if it kept a clear route for advanced students to inspect and change the system. Extensibility is limited in the same way, which is why the supported inventory is shown as a maturity matrix (Table~\ref{tab:maturity}). The most important engineering step before a larger cohort is consolidation: pin dependencies, make the paths unambiguous, provide tested wiring for exact board revisions, keep secrets out of checked-in files and complete the test-report template.
+
+\verify{rewrite around the measured results once they exist; until then this paragraph states intent, not findings}
+
+\subsection{Security and data governance}
+\done{REWORK -- Sec.~X, condensed to a paragraph and a table: AWS policy scope, anonymous MQTT, shared mesh password, Docker secrets, privacy and retention}
+
+The AWS guide shows TLS with a root CA and a device certificate and key, which teaches mutual authentication, but its example policy allows every IoT action on every resource and has to be narrowed to the Thing and topic actions actually needed; the kit has no credential lifecycle for rotation, revocation or a lost board. The local broker accepts anonymous plaintext clients by default and the Compose file holds fixed example credentials, which suit an isolated demonstration only; a classroom should use an isolated network, per-team credentials, few exposed ports and a reset after each cohort. The mesh uses shared network parameters and no encrypted or authenticated payloads, so a node identifier is a display label and not proof of identity. CoAP sent to an EC2 server crosses the Internet in plaintext because the library has no DTLS, so use it only for data that is not sensitive or add DTLS. These are recommendations drawn from the sample configuration, not features the kit verifies.
+
+The hardware is low-voltage, but students still check pin tolerance, sensor supply range, common ground and supply capability, never assume that a sensor's supply voltage equals its signal voltage, and disconnect power when rewiring. DHT and MPU6050 readings are measurements with uncertainty: accuracy, response time, placement, axis orientation, sampling rate, bias and calibration all matter, so the kit is a platform for extension and not metrological certification. The examples set no privacy or retention policy. Occupancy, health or audio projects can produce personal data and need ethics review, data minimisation, consent, access control and a retention rule, and logs published with a paper must have credentials, private network details and personal data removed.
+
+\begin{table}[!t]
+\caption{Security and data governance}
+\label{tab:security}
+\centering\footnotesize
+\begin{tabularx}{\columnwidth}{@{}l Y Y@{}}
+\hline
+Topic & Current state & Mitigation \\
+\hline
+AWS policy scope & Example policy allows \texttt{iot:*} on all resources & Restrict to the Thing and the topic actions needed \\
+Anonymous MQTT & Mosquitto allows anonymous clients on port 1883; the TLS listener is declared but its certificate settings are commented out & Isolated lab network; authentication and TLS when others can reach the broker \\
+Shared mesh password & One fixed password string compiled into the node and root sketches & Replace the class-wide default; treat the node identifier as a label, not an identity \\
+Docker secrets & InfluxDB admin password, admin token and Node-RED credential secret are fixed values in the Compose file & Replace example credentials, use per-team values, reset after each cohort, keep them off shared hosts \\
+Privacy and retention & InfluxDB bucket retention set to one week & No privacy policy in the examples; minimise personal data and get ethics review for occupancy, health or audio work \\
+\hline
+\end{tabularx}
+\end{table}
+
+\subsection{Limitations}
+CoAP is sent in plaintext, because the library has no DTLS, to the local server or to an EC2 server that the team runs; AWS IoT Core has no native CoAP endpoint. The default configuration favours convenience over security (anonymous MQTT, fixed example credentials, a permissive AWS policy), which suits a classroom network but not a deployment. Library versions and two container images are not pinned. The kit has so far been validated as separate tracks, a multi-protocol single node and a painlessMesh multi-node network, and the gateway that joins them is still being built and this paragraph must be rewritten once it has been measured. The supported sensor scope is the DHT11/DHT22 in the mesh, the DHT22 and MPU6050 in a separate sketch, an ADXL335 at guide level, and drivers for the 1-Wire, analogue, SPI and UART interfaces that are implemented but not yet tested; acoustic integration is incomplete in the manual and no actuator is demonstrated. Threshold alerts and control from the cloud (two-way communication) are not implemented. The mesh display keeps only the latest value per node, so history is lost when a value is replaced or the root restarts, and the maximum mesh size is unknown.
+
+\verify{remove or reword each limitation as the corresponding work is completed; the last sentence must change once the unified gateway exists}
+
+\done{REUSE -- Sec.~XIII first half; carried into the paragraph above: four-column display, volatile registry, unknown max mesh size, no deep sleep, sensor scope limited to DHT/MPU}
+
+\subsection{Future work}
+\done{REUSE -- Sec.~XIII list; updated: none of the earlier items is complete, so all remain}
+
+Future work should:
+\begin{enumerate}
+  \item finish and evaluate the unified gateway with independently managed mesh, local MQTT and AWS connections, with buffering, retry, duplicate handling and defined failure behaviour;
+  \item if AWS rules are added, define a real IoT SQL rule and action with least-privilege permissions;
+  \item consolidate configuration, pin dependencies, add reproducible firmware builds and remove fixed secrets and anonymous access from the defaults;
+  \item re-measure the TCP-to-AWS prototype with retained logs and correct terminology, and measure delivery, delay, node scale, uptime, current and battery life for the painlessMesh build;
+  \item study development-time impact in a controlled user study with comparable teams and tasks, a defined time to first valid telemetry, defects, support interventions, sample size and uncertainty;
+  \item evaluate over-the-air updates, secure identity storage, additional sensors and edge analytics only after defining requirements and validating them on hardware.
+\end{enumerate}
+
+Five undergraduate project designs would use the kit; they are proposals, not completed experiments, and each states what the repository does not yet provide.
+\begin{itemize}
+  \item \emph{Interface design for environmental feedback.} Does showing temperature and humidity as numbers, trends or threshold indicators change a user's interpretation or action? The mesh display has no upstream web interface, so the team has to add a bridge or use the local protocol path.
+  \item \emph{Local versus cloud availability.} Compare which records stay available during an Internet failure when data go to the on-premises service or to AWS, holding payload and schedule constant.
+  \item \emph{Mesh topology and display comprehension.} Vary placement and relay depth, measure delivery and freshness with sequence-numbered samples, and test whether showing hop depth helps students diagnose placement; more radio diagnostics would be needed.
+  \item \emph{Introductory sensor fusion.} Combine DHT readings with MPU6050 acceleration, for example to ask whether motion artefacts affect a simple activity classifier; this needs a new payload, calibration and consent if people take part.
+  \item \emph{Kit usability and time to first prototype.} Compare students using the manual with a baseline tutorial path, recording errors, help requests and confidence, and interview them about assumed knowledge.
+  \item \emph{Environmental noise and bearing-fault testbed.} The project proposal's own use case: collect temperature, humidity and vibration data with the vibration profile (MPU6050 RMS and peak) and study how environmental factors affect fault detection. It is a proposal, not built or evaluated.
+\end{itemize}
+
+% =====================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+\need{TEXT}{conclusion, to be written last: the gap, the framework, the measured results, the educational impact and the trade-offs, stating what was shown}
+
+% =====================================================================
+\section*{Acknowledgment}
+\need{TEXT}{acknowledgments: funding agency and grant number \blank; student contributors. The project repository names Basil Khowaja, Vishal Raj and Dr.\ Tariq Mumtaz; confirm wording and roles with each person}
+
+\need{TEXT}{generative-AI disclosure in the format the target venue requires; say which tools were used for drafting and for code}
+
+% =====================================================================
+\appendices
+\section{Evidence classification}
+\label{app:evidence}
+\done{REUSE -- Sec.~VI.A: code-documented / author-reported / planned / unknown; method note written below}
+
+Statements about the kit were checked against the repository and the project team's own accounts and sorted into four evidence classes. \emph{Code or documented} means the feature appears in a checked-in sketch, service definition, flow or procedural guide. \emph{Author-reported} means the team stated that a hardware or service path worked without a complete test record. \emph{Planned} means a proposal or future-work note names the activity without showing it was done. \emph{Unknown} means neither code nor a traceable record answers the question. The sorting was conservative: an AWS certificate procedure is documented, but a message received by AWS is author-reported, and a blank 24-hour test form is a procedure and not a completed run. Table~\ref{tab:requirements} uses these classes in its evidence column.
+
+The artefacts examined were the student manual, hardware inventory, assembly and testing guides, sensor examples, mesh node and gateway sketches, cloud instructions, the Compose and Node-RED files, the protocol-selection sketch and the project proposal. This is a description of an existing artefact; it is not a systematic review, a controlled laboratory evaluation or an independent replication.
+
+The team reports that ESP32 boards, a display, DHT and MPU sensors, local services, AWS IoT Core and a multi-node mesh with a gateway worked without observed problems. No dated record supports these checks, so they are context and not results. To turn them into results, each check needs an identifier and date, firmware and configuration revision, board and sensor models, topology and distances, backend settings, sampling schedule, start and end times, expected and observed records, reconnect events and raw logs.
+
+\section{Reproducibility package}
+\label{app:repro}
+\need{TEXT}{public repository URL and commit hash, pinned versions, bill of materials and test logs}
+
+Each example should live in one directory with a purpose statement, supported board, wiring table, dependency manifest, configuration template, firmware source, expected output and test record. The repository already holds these elements but spreads them over several folders, and that fragmentation raises the chance of mixing incompatible pin assignments or library versions. A release should pin the Arduino core and library versions, define a tested board profile, add a workflow that compiles every sketch, and use explicit container image tags. Table~\ref{tab:repro} lists what each test record holds.
+
+% =====================================================================
+\ifshowph
+\bigskip
+\noindent\need{TEXT}{cite the public repository (URL and commit hash) as a reference once it is public}
+
+\noindent\done{OBSOLETE -- the earlier Codex reference is gone; the AI disclosure is handled under Acknowledgment}
+
+\noindent\need{TEXT}{add 15--25 verified references from the related-work search; \verify{every entry in IEEE Xplore, ACM DL or publisher pages before citing}}
+
+\noindent\decide{target venue and template: this draft uses the IEEE journal class (\texttt{IEEEtran}); switch to the venue's own template once it is chosen}
+\nocite{*}
+\fi
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+% Master tracker (hidden when placeholders are hidden)
+\ifshowph
+\input{tracker}
+\fi
+
+\end{document}

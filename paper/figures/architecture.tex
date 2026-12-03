@@ -1,0 +1,104 @@
+% Architecture diagram: cloud and on-prem, gateway, painlessMesh nodes, sensor interfaces.
+% Needs: \usepackage{tikz}, \usetikzlibrary{arrows.meta}
+% Solid = implemented in the framework code, dashed = extension point.
+\begin{tikzpicture}[
+  font=\scriptsize,
+  box/.style={draw, rounded corners=2pt, align=center, inner sep=3pt},
+  tier/.style={draw, rounded corners=4pt, thick, inner sep=0pt},
+  chip/.style={draw, rounded corners=2pt, align=center, minimum width=1.5cm, minimum height=0.5cm, fill=white},
+  node/.style={draw, rounded corners=2pt, align=center, minimum width=2.3cm, minimum height=0.95cm, fill=white, thick},
+  ctx/.style={font=\scriptsize\itshape, text=black!60, rotate=90},
+  mesh/.style={very thick, violet!80!black},
+  arr/.style={-{Stealth[length=2mm]}},
+  small/.style={font=\fontsize{6}{7}\selectfont, align=center},
+  sens/.style={draw, rounded corners=2pt, align=center, fill=white, text width=3.3cm, anchor=west, inner sep=1.5pt, minimum height=0.5cm, font=\fontsize{6}{7}\selectfont}
+]
+
+% ---------------- cloud context ----------------
+\draw[tier, fill=blue!8] (0,10.3) rectangle (7.4,14.2);
+\node[font=\scriptsize\bfseries] at (3.7,13.85) {Cloud: AWS};
+\node[box, fill=white, minimum width=6.5cm] at (3.7,12.95) {IoT Core MQTT broker, TLS port 8883, X.509 certificate};
+\node[box, fill=white, minimum width=6.5cm] at (3.7,12.05) {IoT Core HTTPS, port 8443 (rules, Lambda, S3)};
+\node[box, fill=white, minimum width=6.5cm] at (3.7,11.15) {EC2 instance: CoAP server, writes to S3 or a database};
+
+% ---------------- on-prem context ----------------
+\draw[tier, fill=green!8] (9.6,10.3) rectangle (17,14.2);
+\node[font=\scriptsize\bfseries] at (13.3,13.85) {On-prem: Docker Compose host};
+\node[box, fill=white, minimum width=6.5cm] (op1) at (13.3,12.95) {Mosquitto: MQTT 1883, WebSocket 9001};
+\node[box, fill=white, minimum width=6.5cm] (op2) at (13.3,12.05) {Node-RED: HTTP 1880, CoAP (UDP 5685)};
+\node[box, fill=white, minimum width=6.5cm] (op3) at (13.3,11.15) {InfluxDB 2.7 (bucket \texttt{sensor\_data})};
+\draw[arr] (op1.south) -- (op2.north);
+\draw[arr] (op2.south) -- (op3.north);
+
+% ---------------- edge context: gateway ----------------
+\draw[tier, fill=orange!10] (4.2,5.9) rectangle (12.8,8.9);
+\node[font=\scriptsize\bfseries] at (8.5,8.55) {Gateway: mesh root, display and uplink (ESP32-3248S035)};
+\node[chip] at (6.5,7.75) {MQTT};
+\node[chip] at (8.5,7.75) {HTTP};
+\node[chip] at (10.5,7.75) {CoAP};
+\node[small] at (8.5,7.05) {one protocol and one destination per build (compile-time switches)};
+\node[small] at (8.5,6.6) {RAM queue or SD spool during an outage, uploaded in order};
+\node[small] at (8.5,6.2) {touch display: nodes, readings, hop depth, uplink state};
+
+% uplinks
+\draw[thick, arr, blue!60!black] (6.2,8.9) -- (4.2,10.3);
+\node[small, text=blue!60!black, anchor=east] at (4.75,9.75) {MQTT/TLS :8883, HTTPS :8443};
+\node[small, text=black!60, anchor=east] at (4.1,9.25) {CoAP goes to the EC2 server,\\not to IoT Core};
+\draw[thick, arr, green!50!black] (10.8,8.9) -- (12.8,10.3);
+\node[small, text=green!40!black, anchor=west] at (12.2,9.55) {MQTT :1883\\HTTP :1880\\CoAP/UDP :5685};
+
+% ---------------- IoT context: mesh ----------------
+\draw[thick, dashed, violet!80!black, rounded corners=8pt, fill=violet!5] (0.2,0.3) rectangle (10.2,5.3);
+\node[small, anchor=south west, text=violet!80!black] at (0.35,0.38) {\textbf{painlessMesh}: Wi-Fi mesh, one shared name and password, port 5555, no router};
+
+\node[node] (n1) at (1.9,3.4) {Sensor node 1\\ESP32 + sensors};
+\node[node] (n2) at (5.0,3.4) {Sensor node 2\\ESP32 + sensors};
+\node[node] (n3) at (3.4,1.4) {Sensor node 3\\ESP32 + sensors};
+\node[node] (n4) at (8.1,3.4) {Sensor node 4\\ESP32 + sensors};
+\node[node] (n5) at (8.1,1.4) {Sensor node n\\ESP32 + sensors};
+
+\draw[mesh] (n2.north) -- (6.6,5.9);
+\draw[mesh] (n4.north) -- (9.4,5.9);
+\draw[mesh] (n2.west) -- (n1.east);
+\draw[mesh] (n2.south) -- (n3.north);
+\draw[mesh] (n1.south) -- (n3.north west);
+\draw[mesh] (n4.south) -- (n5.north);
+\draw[mesh] (n3.east) -- (n5.west);
+\node[small, text=violet!80!black, fill=violet!5, inner sep=1pt] at (5.75,4.75) {direct, hop 1};
+\node[small, text=violet!80!black, fill=violet!5, inner sep=1pt] at (3.45,3.7) {relay};
+
+% ---------------- detail of one node: driver layer ----------------
+\draw[tier, fill=gray!8] (10.7,-0.5) rectangle (17.9,5.5);
+\node[font=\scriptsize\bfseries] at (14.3,5.15) {Inside every sensor node: driver layer};
+\node[small] at (14.3,4.7) {one JSON record every 5\,s; invalid fields left out};
+\node[box, fill=white, thick, minimum width=1.5cm, minimum height=4.2cm] (esp) at (11.75,1.9) {ESP32\\[2pt]node\\firmware\\[2pt]profile\\selects\\drivers};
+
+\node[sens] (s1) at (14.5,4.05) {DHT22; digital input};
+\node[sens] (s2) at (14.5,3.43) {DS18B20 (up to four)};
+\node[sens] (s3) at (14.5,2.81) {MQ gas; extra analogue input};
+\node[sens] (s4) at (14.5,2.19) {BME280, BME680, SGP30, MPU6050, LCD};
+\node[sens] (s5) at (14.5,1.57) {MCP3008 ADC, MAX6675};
+\node[sens] (s6) at (14.5,0.95) {PMS5003 or MH-Z19 (one)};
+\node[sens, dashed] (s7) at (14.5,0.33) {Any sensor: add a driver and a field};
+
+\draw (12.5,4.05) -- (s1.west) node[midway, above, small] {single-wire};
+\draw (12.5,3.43) -- (s2.west) node[midway, above, small] {1-Wire};
+\draw (12.5,2.81) -- (s3.west) node[midway, above, small] {analogue};
+\draw (12.5,2.19) -- (s4.west) node[midway, above, small] {I$^2$C};
+\draw (12.5,1.57) -- (s5.west) node[midway, above, small] {SPI};
+\draw (12.5,0.95) -- (s6.west) node[midway, above, small] {UART};
+\draw[dashed] (12.5,0.33) -- (s7.west) node[midway, above, small] {any};
+
+\draw[dotted, thick, -{Stealth[length=2mm]}] (10.7,3.4) -- (n4.east);
+\node[small, fill=white, inner sep=1pt] at (10.45,3.75) {same on\\every node};
+
+% ---------------- context labels and legend ----------------
+\node[ctx] at (-0.45,12.2) {Cloud / server};
+\node[ctx] at (-0.45,7.4) {Edge};
+\node[ctx] at (-0.45,2.8) {IoT};
+
+\draw[thick] (0.2,-1.0) -- (1.1,-1.0);
+\node[anchor=west, small] at (1.2,-1.0) {implemented in the framework code};
+\draw[thick, dashed] (7.3,-1.0) -- (8.2,-1.0);
+\node[anchor=west, small] at (8.3,-1.0) {extension point (add your own driver)};
+\end{tikzpicture}

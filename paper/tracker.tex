@@ -1,0 +1,91 @@
+% Master tracker -- working document, not part of the paper.
+\clearpage
+\onecolumn
+\section*{Master tracker}
+\small
+\begin{longtable}{@{}r p{7.2cm} l l l@{}}
+\hline
+\# & Item & Type & Section & Status \\
+\hline
+\endhead
+1 & Unified gateway (mesh to local and AWS) & Build & III-E & code written; tests pending \\
+2 & Sequence number, validity and timestamps in the payload & Build & III-H & done in the framework code \\
+3 & Mesh delay and delivery data & Data & V-C & not started (logging ready) \\
+4 & Protocol comparison data & Data & V-D & not started \\
+5 & Local vs AWS path data & Data & V-F & not started \\
+6 & Current and energy measurements & Data & V-G & not started \\
+7 & 24-hour stability run & Data & V-H & not started \\
+8 & Student pilot study & Data & V-I & not started \\
+9 & Priced bill of materials & Table & IV-D & done; receipts pending \\
+10 & Platform comparison matrix & Table & II-E & filled; check against the papers \\
+11 & Architecture diagram (Fig.~1) & Figure & III-A & done \\
+12 & Kit photos & Figure & III-B & not started \\
+13 & Wiring and pinout diagram & Figure & III-B & not started \\
+14 & Gateway display photo & Figure & III-D & not started \\
+15 & Sequence diagram and state machine & Figure & III-E & not started \\
+16 & Node-RED, InfluxDB and AWS screenshots & Figure & III-F, III-G & not started \\
+17 & Benchmark plots & Figure & V-C to V-G & not started \\
+18 & Student results and project photos & Figure & V-I, V-K & not started \\
+19 & Lab sequence timings & Table & IV-B & partial \\
+20 & Lessons column of the challenges table & Table & IV-C & partial \\
+21 & Related-work text and verified citations & Text & II & partial; verify \\
+22 & Framework pseudocode & Text & III-J & done; update from the released commit \\
+23 & Commercial kit comparison & Text & II-F & drafted; add own lead times \\
+24 & Sensor interface tests & Data & V-J & not started \\
+25 & Abstract, outline paragraph, conclusion & Text & front and back & write last \\
+26 & Authors, funding, AI disclosure, venue template & Admin & front and back & not started \\
+\hline
+\end{longtable}
+
+
+\clearpage
+\section*{Section status}
+\small
+Status key: \textbf{Done} = completed and checked, no action needed; \textbf{Check} = text written, still has a VERIFY or DECIDE item; \textbf{Open} = data, figure, build or text still missing.
+
+\begin{longtable}{@{}l l p{9.2cm}@{}}
+\hline
+Section & Status & What remains \\
+\hline
+\endhead
+Front matter & Open & Authors, affiliations, funding, AI disclosure, venue keywords, title decision, abstract (write last) \\
+I-A Motivation & Check & Source that industry frameworks are too complex; ``weeks'' claim needs pilot data \\
+I-A User groups & Check & Confirm HCI/health/education examples \\
+I-B Simulation vs hardware & Done & --- \\
+I-C Limits of existing kits & Check & Kelh\"al\"a, Dede and Hercog statements unchecked; source for vendor revisions \\
+I-D Requirements & Check & Target-feature table added (confirm statuses); Table filled from the earlier draft, R10 (sensor interfaces) added; set the affordability and low-power targets; re-check the evidence column \\
+I-E Contributions, I-F Outline & Open & Rewrite after results and gateway exist \\
+II-A Educational platforms & Check & iotaKit, AHA, first-year \emph{Computers} paper, security platform, remote labs; Node-RED paper venue \\
+II-B Mesh & Check & Gateway bridge projects, ESP-MESH studies, painlessMesh vs ESP-NOW justification; check Afifie delay units \\
+II-C Protocols & Check & Third comparison study, protocol standards; check Yamin and NoteLab figures \\
+II-D Non-expert toolkits & Open & ECCE, RapIoT \\
+II-E Platform matrix (Table I) & Check & Connector table added; cells from summary unchecked; ``add more'' rows; define offline and open-source columns \\
+II Protocol table & Open & All cells \\
+II-F Platforms surveyed and commercial kits & Check & Survey-notes table added (unchecked against vendor documents); Table written from web searches; add your own import lead times, costs and damage cases; check local distributors \\
+II-F Positioning & Open & Write after matrix is verified \\
+III-A Architecture & Check & Figure 1 drawn (check labels against the final gateway); status of each tier \\
+III-B Hardware & Check & Figures; component rationale (PCB decision is done) \\
+III-C Mesh nodes & Check & Broadcast behaviour note remains under VERIFY in text \\
+III-D Mesh root & Check & Code-review notes remain under VERIFY in text; figure open \\
+III-E Unified gateway & Check & To be built before submission; design written from the authors' description; code, state machine, sequence diagram and tests pending \\
+III-F Local data path & Check & Run on a clean machine; figure open \\
+III-G AWS path & Check & Settle HTTPS port; figure open \\
+III-H Payload & Open & Timestamp decided (gateway or database clock); add \texttt{seq}, \texttt{valid}, \texttt{ts}, \texttt{schemaVersion} to firmware; decide the validity flag \\
+III-I Configuration & Check & Written from the real headers; \texttt{mesh\_config.h} duplicated by hand \\
+III-J Framework pseudocode & Check & Three algorithms and the knobs table written from the shared code; update from the released commit; configuration-effort comparison with other platforms still open \\
+IV-A Software stack & Check & Pin versions; build workflow \\
+IV-B Lab sequence & Check & Timings; students must run it \\
+IV-C Challenges & Check & Lessons column; phase-1 fixes unconfirmed; reconcile phase 2 \\
+IV-D Bill of materials & Check & Replace medians with receipts; euro rate date; shipping \\
+V-A Evaluation framework & Check & Precedents unchecked \\
+V-B Methodology & Check & Metric definitions, record template and test designs are in; choose the delay method and test conditions \\
+V-C to V-H Results & Open & All measurements and figures \\
+V-I Pilot study & Open & Design decision, participants, ethics, data \\
+V-J Versatility & Check & Maturity and interface-coverage tables added; name the analogue and UART sensors; extension-task and coverage runs still to do; check acoustic status \\
+V-K Student projects & Open & Real projects and photos \\
+V-L Literature comparison & Open & Our results; check published values \\
+VI Discussion, security, limitations, future work & Check & Security, limitations and future work written; rewrite the discussion around measured results \\
+VII Conclusion, acknowledgments & Open & Write last; funding and AI disclosure \\
+Appendices, references & Check & Appendix A written; Appendix B needs the repository URL; 15--25 verified references; header fix \\
+\hline
+\end{longtable}

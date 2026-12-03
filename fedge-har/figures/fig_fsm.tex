@@ -1,0 +1,17 @@
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[x=1cm,y=1cm]
+\tikzset{s/.style={draw,rounded corners=3pt,align=center,font=\scriptsize,inner sep=3pt,minimum height=0.7cm,minimum width=1.9cm,fill=white},
+ ar/.style={-{Stealth[length=4pt]},thick},
+ lb/.style={font=\tiny,align=center,fill=white,inner sep=1pt}}
+\node[s] (w) at (0,0) {waiting\_for\\\_clients};
+\node[s] (t) at (3.6,0) {training\\(one client at a time)};
+\node[s] (a) at (7.2,0) {aggregating\\(FedAvg)};
+\node[s] (c) at (7.2,-2.4) {converged};
+\node[s] (d) at (3.6,-2.4) {cooldown};
+\draw[ar] (w) -- (t) node[lb,midway,above=1pt] {clients $\geq$\\MIN\_CLIENTS};
+\draw[ar] (t) -- (a) node[lb,midway,above=1pt] {all clients\\submitted};
+\draw[ar] (a.south) -- (c.north) node[lb,midway,right=1pt] {loss $<\tau$, plateau,\\or round $\geq$ MAX};
+\draw[ar] (c) -- (d) node[lb,midway,above=1pt] {first client\\poll};
+\draw[ar] (d.north) -- (t.south) node[lb,midway,left=1pt] {cooldown\\expired};
+\draw[ar] (a.north) .. controls +(0,1.0) and +(0,1.0) .. (t.north) node[lb,pos=0.5,above=1pt] {not converged and round $<$ MAX};
+\end{tikzpicture}}
