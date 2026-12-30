@@ -33,6 +33,9 @@
 #include "tensorflow/lite/micro/micro_interpreter.h"
 #include "tensorflow/lite/schema/schema_generated.h"
 
+#include <new>
+#include "eval_common.h"   // shared conditions and EVAL log lines
+
 static const char *TAG = "EI_CLIENT";
 
 // ── Config ────────────────────────────────────────────────────────────────────
@@ -40,14 +43,13 @@ static const char *TAG = "EI_CLIENT";
 #define WIFI_PASS      "curedata4low"
 #define SERVER_IP      "10.219.84.92"     // Local server (middleware)
 #define SERVER_PORT    5000
-#define CLIENT_ID      "esp32-node-A"
+#define CLIENT_ID      "esp32-node-" EVAL_NODE
 
-#define POLL_INTERVAL_MS      3000
-#define INFERENCE_INTERVAL_MS 500
-#define SAMPLE_INTERVAL_MS    200
-#define LOCAL_SAMPLES_PER_CLASS 40
-#define ACTIVE_CLASSES        4
-#define CLASS_TRANSITION_DELAY_MS 5000
+// All values come from eval_common.h so the three systems cannot drift apart
+#define POLL_INTERVAL_MS      EVAL_POLL_INTERVAL_MS
+#define SAMPLE_INTERVAL_MS    EVAL_SAMPLE_INTERVAL_MS
+#define LOCAL_SAMPLES_PER_CLASS EVAL_SAMPLES_PER_CLASS
+#define ACTIVE_CLASSES        EVAL_NUM_CLASSES
 
 // ── Model dimensions ─────────────────────────────────────────────────────────
 #define INPUT_DIM     9
@@ -79,20 +81,10 @@ static bool tflite_model_downloaded = false;
 static uint8_t tflite_model_buffer[MAX_MODEL_SIZE];
 static size_t tflite_model_size = 0;
 
-// ── HTTP response buffers (per-task to avoid race conditions) ──────────────────
+// ── HTTP response buffer ──────────────────
 #define HTTP_RESPONSE_MAX 8192
 
-// Network task has its own buffers
 static char net_http_response[HTTP_RESPONSE_MAX] __attribute__((aligned(4)));
-static char net_server_url[128];
-
-// Inference task has its own buffers
-static char inf_http_response[HTTP_RESPONSE_MAX] __attribute__((aligned(4)));
-static char inf_server_url[128];
-
-// Collect task has its own buffers
-static char col_http_response[512] __attribute__((aligned(4)));
-static char col_server_url[128];
 
 // ── WiFi event group ──────────────────────────────────────────────────────────
 static EventGroupHandle_t s_wifi_event_group;
@@ -108,6 +100,7 @@ SemaphoreHandle_t tflite_mutex = NULL;
 enum CommandType { CMD_COLLECT, CMD_STOP };
 struct Command {
     CommandType type;
+    int instance;
 };
 
 struct CollectResult {
@@ -214,6 +207,8 @@ void wifi_init_sta(void) {
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wifi_config));
     ESP_ERROR_CHECK(esp_wifi_start());
+    ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_MIN_MODEM));   // same in S1, S2 and S3
+    ESP_ERROR_CHECK(esp_wifi_set_max_tx_power(78));        // 19.5 dBm
 
     EventBits_t bits = xEventGroupWaitBits(s_wifi_event_group,
                                            WIFI_CONNECTED_BIT | WIFI_FAIL_BIT,
@@ -288,6 +283,10 @@ const char* serverUrl(const char* path, char* url_buf, int buf_size, const char*
     return url_buf;
 }
 
+// Size and duration of the latest HTTP transfer, for the EVAL lines
+static int http_bytes = 0;
+static float http_ms = 0;
+
 // ── HTTP GET helper ───────────────────────────────────────────────────────────
 bool httpGet(const char* url, char* response, int max_len) {
     int64_t http_start = esp_timer_get_time();
@@ -319,6 +318,8 @@ bool httpGet(const char* url, char* response, int max_len) {
     esp_http_client_cleanup(client);
     
     int64_t http_end = esp_timer_get_time();
+    http_bytes = total_read;
+    http_ms = (http_end - http_start) / 1000.0f;
     ESP_LOGI(TAG, "HTTP GET %d bytes from %s (%lld ms)", total_read, url, (http_end - http_start) / 1000);
     return true;
 }
@@ -363,12 +364,14 @@ int httpPost(const char* url, const char* body, char* response, int max_len) {
     esp_http_client_cleanup(client);
     
     int64_t http_end = esp_timer_get_time();
+    http_bytes = strlen(body);
+    http_ms = (http_end - http_start) / 1000.0f;
     ESP_LOGI(TAG, "HTTP POST %s status=%d (%lld ms)", url, status, (http_end - http_start) / 1000);
     return status;
 }
 
 // ── Upload sensor data to local server (for Edge Impulse) ─────────────────────
-bool uploadSensorData(const char* label, float samples[][INPUT_DIM], int num_samples) {
+bool uploadSensorData(int instance, const char* label, float samples[][INPUT_DIM], int num_samples) {
     SimpleString body(8192);
     
     // Build EI-compatible JSON payload matching test.py format
@@ -402,11 +405,14 @@ bool uploadSensorData(const char* label, float samples[][INPUT_DIM], int num_sam
     }
     body.append("]}}");
     
-    char url[128];
-    snprintf(url, sizeof(url), "http://%s:%d/upload-data?label=%s", SERVER_IP, SERVER_PORT, label);
+    char url[192];
+    snprintf(url, sizeof(url), "http://%s:%d/upload-data?label=%s&client=%s&instance=%d",
+             SERVER_IP, SERVER_PORT, label, CLIENT_ID, instance);
     
     char response[512];
     int status = httpPost(url, body.data, response, sizeof(response));
+    EVAL_LOG("UPLOAD kind=raw instance=%d class=%s bytes=%d ms=%.1f status=%d", instance, label,
+             http_bytes, http_ms, status);
     
     if (status == 200) {
         ESP_LOGI(TAG, "Upload OK: %s (%d samples)", label, num_samples);
@@ -417,52 +423,42 @@ bool uploadSensorData(const char* label, float samples[][INPUT_DIM], int num_sam
 }
 
 // ── Poll server for status ────────────────────────────────────────────────────
-bool pollStatus(bool* model_ready) {
-    char url[256];
+struct ServerStatus {
+    int model_instance;   // newest instance with a finished model, 0 = none
+    bool training_done;   // that model is the final one
+    bool failed;          // the last pipeline run failed
+};
+
+static bool jsonTrue(const char* json, const char* key) {
+    const char* p = strstr(json, key);
+    if (!p) return false;
+    p += strlen(key);
+    while (*p == ' ') p++;
+    return strncmp(p, "true", 4) == 0;
+}
+
+bool pollStatus(ServerStatus* st) {
+    char url[128];
     snprintf(url, sizeof(url), "http://%s:%d/status", SERVER_IP, SERVER_PORT);
+    if (!httpGet(url, net_http_response, sizeof(net_http_response))) return false;
     
-    if (!httpGet(url, net_http_response, sizeof(net_http_response))) {
-        return false;
-    }
-    
-    // Parse model_available from response
-    const char* ma = strstr(net_http_response, "\"model_available\":");
-    if (ma) {
-        ma += 18; // skip key
-        while (*ma == ' ') ma++;
-        *model_ready = (strncmp(ma, "true", 4) == 0);
-    }
-    
-    // Parse building status
-    const char* bl = strstr(net_http_response, "\"building\":");
-    bool building = false;
-    if (bl) {
-        bl += 11;
-        while (*bl == ' ') bl++;
-        building = (strncmp(bl, "true", 4) == 0);
-    }
-    
-    if (building) {
-        ESP_LOGI(TAG, "Status: Pipeline building...");
-    }
-    
+    const char* mi = strstr(net_http_response, "\"model_instance\":");
+    if (!mi) return false;
+    st->model_instance = atoi(mi + strlen("\"model_instance\":"));
+    st->training_done = jsonTrue(net_http_response, "\"training_done\":");
+    st->failed = jsonTrue(net_http_response, "\"failed\":");
     return true;
 }
 
-// ── Trigger build-and-extract pipeline on server ──────────────────────────────
-bool triggerBuild() {
-    ESP_LOGI(TAG, "Triggering build-and-extract pipeline...");
-    
-    char url[128];
-    serverUrl("/build-and-extract", url, sizeof(url), SERVER_IP, SERVER_PORT);
-    
+// ── Tell the server this node has uploaded everything for an instance ─────────
+// The server starts the pipeline once every node has reported.
+bool triggerBuild(int instance) {
+    char url[160];
+    snprintf(url, sizeof(url), "http://%s:%d/build-and-extract?client=%s&instance=%d",
+             SERVER_IP, SERVER_PORT, CLIENT_ID, instance);
     char response[512];
     int status = httpPost(url, "", response, sizeof(response));
-    
-    if (status == 200) {
-        ESP_LOGI(TAG, "Build pipeline triggered successfully");
-        return true;
-    }
+    if (status == 200) return true;
     ESP_LOGW(TAG, "Build trigger failed HTTP %d — %s", status, response);
     return false;
 }
@@ -474,6 +470,7 @@ bool downloadModelFromServer() {
     char url[128];
     snprintf(url, sizeof(url), "http://%s:%d/models/model.tflite", SERVER_IP, SERVER_PORT);
     
+    const int64_t dl_start = esp_timer_get_time();
     esp_http_client_config_t config = {};
     config.url = url;
     config.timeout_ms = 10000;
@@ -498,6 +495,7 @@ bool downloadModelFromServer() {
     int read_len = esp_http_client_read(client, (char*)tflite_model_buffer, content_length);
     esp_http_client_close(client);
     esp_http_client_cleanup(client);
+    const int64_t dl_end = esp_timer_get_time();
     
     if (read_len != content_length) {
         ESP_LOGE(TAG, "Download incomplete: %d/%d", read_len, content_length);
@@ -509,6 +507,7 @@ bool downloadModelFromServer() {
         return false;
     }
     
+    EVAL_LOG("DOWNLOAD kind=tflite bytes=%d ms=%.1f", read_len, (dl_end - dl_start) / 1000.0f);
     tflite_model_size = read_len;
     tflite_model_downloaded = true;
     tflite_initialized = false;
@@ -531,14 +530,21 @@ bool initTFLite() {
     }
     
     static tflite::MicroMutableOpResolver<10> resolver;
-    resolver.AddFullyConnected();
-    resolver.AddRelu();
-    resolver.AddSoftmax();
-    resolver.AddReshape();
+    static bool ops_added = false;
+    if (!ops_added) {
+        resolver.AddFullyConnected();
+        resolver.AddRelu();
+        resolver.AddSoftmax();
+        resolver.AddReshape();
+        ops_added = true;
+    }
     
-    static tflite::MicroInterpreter static_interpreter(
+    // Rebuild the interpreter for every model, so a new model never reuses the
+    // tensors that were allocated for the previous one.
+    alignas(tflite::MicroInterpreter) static uint8_t interpreter_mem[sizeof(tflite::MicroInterpreter)];
+    if (tflite_interpreter) tflite_interpreter->~MicroInterpreter();
+    tflite_interpreter = new (interpreter_mem) tflite::MicroInterpreter(
         tflite_model, resolver, tensor_arena, TFLITE_ARENA_SIZE);
-    tflite_interpreter = &static_interpreter;
     
     if (tflite_interpreter->AllocateTensors() != kTfLiteOk) {
         ESP_LOGE(TAG, "AllocateTensors failed");
@@ -547,6 +553,15 @@ bool initTFLite() {
     
     tflite_input = tflite_interpreter->input(0);
     tflite_output = tflite_interpreter->output(0);
+    
+    // The forward pass copies floats in and out, so refuse any other model.
+    if (tflite_input->type != kTfLiteFloat32 || tflite_input->bytes != INPUT_DIM * sizeof(float) ||
+        tflite_output->type != kTfLiteFloat32 || tflite_output->bytes != OUTPUT_DIM * sizeof(float)) {
+        EVAL_LOG("MODEL_REJECTED in_type=%d in_bytes=%u out_type=%d out_bytes=%u",
+                 (int)tflite_input->type, (unsigned)tflite_input->bytes,
+                 (int)tflite_output->type, (unsigned)tflite_output->bytes);
+        return false;
+    }
     
     ESP_LOGI(TAG, "TFLite model initialized successfully (%d bytes)", tflite_model_size);
     tflite_initialized = true;
@@ -572,111 +587,55 @@ void forward_tflite(const float* x, float* out) {
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // NETWORK TASK — Core 0, Priority 5
-// Triggers collection, then polls for model availability
-// Auto-retrain after 3 minutes of inference
+// Runs the training instances, then starts the single inference window
 // ═══════════════════════════════════════════════════════════════════════════════
-#define RETRAIN_INTERVAL_MS 180000  // 3 minutes
-
 void network_task(void *pvParameters) {
-    ESP_LOGI(TAG, "Network task started");
-    
-    bool data_collected = false;
-    bool build_triggered = false;
-    bool model_ready = false;
-    int64_t inference_start_time = 0;
-    int retrain_cycle = 0;
-    
-    while (1) {
-        // Log stack and heap status
-        UBaseType_t stack_remaining = uxTaskGetStackHighWaterMark(NULL);
-        ESP_LOGI(TAG, "Network stack: %lu/%d bytes (%lu%% free) | Heap: %lu bytes",
-                 stack_remaining * sizeof(StackType_t), 8192,
-                 (stack_remaining * sizeof(StackType_t) * 100) / 8192,
-                 esp_get_free_heap_size());
+    ServerStatus st = {};
+    for (int instance = 1; !st.training_done; instance++) {
+        EVAL_LOG("INSTANCE_START instance=%d", instance);
         
-        // Check if it's time to retrain (after 3 minutes of inference)
-        if (model_ready && inference_start_time > 0) {
-            int64_t elapsed_ms = (esp_timer_get_time() - inference_start_time) / 1000;
-            if (elapsed_ms >= RETRAIN_INTERVAL_MS) {
-                retrain_cycle++;
-                ESP_LOGI(TAG, "=== RETRAIN CYCLE %d — Collecting new data ===", retrain_cycle);
-                
-                // Reset state for new training cycle
-                data_collected = false;
-                build_triggered = false;
-                model_ready = false;
-                inference_start_time = 0;
-                
-                // Stop inference task
-                xTaskNotify(inference_task_handle, 1, eSetValueWithOverwrite);
-                tflite_model_downloaded = false;
-                tflite_initialized = false;
-            }
-        }
+        // 1. Collect every class and upload the raw samples
+        Command cmd = {CMD_COLLECT, instance};
+        CollectResult result;
+        xQueueSend(command_queue, &cmd, portMAX_DELAY);
+        xQueueReceive(result_queue, &result, portMAX_DELAY);
         
-        if (!data_collected) {
-            // Phase 1: Trigger data collection
-            ESP_LOGI(TAG, "Network: Triggering data collection");
-            
-            Command cmd;
-            cmd.type = CMD_COLLECT;
-            if (xQueueSend(command_queue, &cmd, pdMS_TO_TICKS(1000)) == pdTRUE) {
-                ESP_LOGI(TAG, "Network: Sent collect command");
-                
-                // Wait for collection to complete
-                CollectResult result;
-                if (xQueueReceive(result_queue, &result, pdMS_TO_TICKS(300000))) {
-                    ESP_LOGI(TAG, "Network: Collection complete (%d samples)", result.n_samples);
-                    data_collected = true;
-                } else {
-                    ESP_LOGW(TAG, "Network: Timeout waiting for collection");
+        // 2. Ask for training, then wait until this instance's model exists
+        while (!triggerBuild(instance)) vTaskDelay(pdMS_TO_TICKS(POLL_INTERVAL_MS));
+        EVAL_LOG("CLOUD_WAIT_START instance=%d", instance);
+        while (1) {
+            if (pollStatus(&st)) {
+                if (st.model_instance >= instance) break;
+                if (st.failed) {
+                    EVAL_LOG("CLOUD_FAILED instance=%d", instance);
+                    triggerBuild(instance);
                 }
             }
+            vTaskDelay(pdMS_TO_TICKS(POLL_INTERVAL_MS));
         }
-        else if (!build_triggered) {
-            // Phase 2: Trigger build-and-extract pipeline
-            ESP_LOGI(TAG, "Network: Triggering build pipeline...");
-            if (triggerBuild()) {
-                build_triggered = true;
-                ESP_LOGI(TAG, "Network: Build pipeline triggered, waiting 30s for training...");
-                vTaskDelay(pdMS_TO_TICKS(30000)); // Wait 30s before first poll
-            } else {
-                ESP_LOGW(TAG, "Network: Build trigger failed, retrying in 10s...");
-                vTaskDelay(pdMS_TO_TICKS(10000)); // Wait 10s on failure
-            }
-        }
-        else if (!model_ready) {
-            // Phase 3: Poll status until model is available
-            bool server_model_ready = false;
-            if (pollStatus(&server_model_ready)) {
-                if (server_model_ready) {
-                    ESP_LOGI(TAG, "Network: Model available, downloading...");
-                    if (downloadModelFromServer()) {
-                        initTFLite();
-                        model_ready = true;
-                        inference_start_time = esp_timer_get_time();
-                        
-                        // Notify inference task to start
-                        xTaskNotify(inference_task_handle, 0, eNoAction);
-                        ESP_LOGI(TAG, "Network: Model ready, inference started (will retrain in 3 min)");
-                    }
-                } else {
-                    ESP_LOGI(TAG, "Network: Waiting for model to be ready...");
-                }
-            }
-            // Poll every 15 seconds during build
-            vTaskDelay(pdMS_TO_TICKS(15000));
-            continue; // Skip the normal POLL_INTERVAL_MS delay
-        }
-        else {
-            // Phase 4: Running — log time remaining
-            int64_t elapsed_ms = (esp_timer_get_time() - inference_start_time) / 1000;
-            int remaining_s = (RETRAIN_INTERVAL_MS - elapsed_ms) / 1000;
-            ESP_LOGI(TAG, "Network: Inference running (retrain in %d s)", remaining_s);
-        }
+        EVAL_LOG("CLOUD_WAIT_END instance=%d", instance);
         
-        vTaskDelay(pdMS_TO_TICKS(POLL_INTERVAL_MS));
+        // 3. Download and load it
+        while (!(downloadModelFromServer() && initTFLite())) {
+            ESP_LOGW(TAG, "Network: TFLite model not usable, retrying in 3s...");
+            vTaskDelay(pdMS_TO_TICKS(POLL_INTERVAL_MS));
+        }
+        EVAL_LOG("MODEL_READY instance=%d kind=tflite bytes=%u arena=%u", instance,
+                 (unsigned)tflite_model_size, (unsigned)tflite_interpreter->arena_used_bytes());
+        EVAL_LOG("INSTANCE_END instance=%d", instance);
+        evalLogMem("instance_end");
+        if (st.training_done) EVAL_LOG("TRAIN_END rounds=%d", instance);
     }
+    
+    // Run the test window once. This task stays silent while it runs.
+    xTaskNotifyGive(inference_task_handle);
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    EVAL_LOG("STACK network=%u collect=%u inference=%u",
+             (unsigned)uxTaskGetStackHighWaterMark(NULL),
+             (unsigned)uxTaskGetStackHighWaterMark(collect_task_handle),
+             (unsigned)uxTaskGetStackHighWaterMark(inference_task_handle));
+    EVAL_LOG("RUN_END");
+    while (1) vTaskDelay(portMAX_DELAY);
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -684,150 +643,38 @@ void network_task(void *pvParameters) {
 // Collects sensor data per class and uploads to local server
 // ═══════════════════════════════════════════════════════════════════════════════
 void collect_task(void *pvParameters) {
-    ESP_LOGI(TAG, "Collect task started");
-    
+    static float class_samples[LOCAL_SAMPLES_PER_CLASS][INPUT_DIM];
     while (1) {
-        // Wait for collect command
         Command cmd;
-        if (xQueueReceive(command_queue, &cmd, portMAX_DELAY) != pdTRUE) {
-            continue;
-        }
-        
-        int64_t collect_start = esp_timer_get_time();
-        ESP_LOGI(TAG, "Collect task: Starting data collection");
-        
-        // Log task metrics
-        UBaseType_t stack_start = uxTaskGetStackHighWaterMark(NULL);
-        ESP_LOGI(TAG, "Collect stack: %lu/%d bytes (%lu%% free) | Heap: %lu bytes",
-                 stack_start * sizeof(StackType_t), 8192,
-                 (stack_start * sizeof(StackType_t) * 100) / 8192,
-                 esp_get_free_heap_size());
-        
-        // Collect samples per class
-        int total_collected = 0;
-        bool all_success = true;
+        if (xQueueReceive(command_queue, &cmd, portMAX_DELAY) != pdTRUE) continue;
         
         for (int cls = 0; cls < ACTIVE_CLASSES; cls++) {
-            ESP_LOGI(TAG, "Collect task: Class %d/%d: %s", 
-                     cls + 1, ACTIVE_CLASSES, CLASS_NAMES[cls]);
-            ESP_LOGI(TAG, "Perform %s now! Collecting %d samples...", 
-                     CLASS_NAMES[cls], LOCAL_SAMPLES_PER_CLASS);
-            
-            // Collect samples for this class
-            float class_samples[LOCAL_SAMPLES_PER_CLASS][INPUT_DIM];
-            int collected = 0;
-            
-            while (collected < LOCAL_SAMPLES_PER_CLASS) {
-                float s[INPUT_DIM];
-                if (read_sensors(s)) {
-                    memcpy(class_samples[collected], s, sizeof(s));
-                    collected++;
-                    if (collected % 10 == 0)
-                        ESP_LOGI(TAG, "  %d / %d", collected, LOCAL_SAMPLES_PER_CLASS);
-                }
-                vTaskDelay(pdMS_TO_TICKS(SAMPLE_INTERVAL_MS));
-            }
-            
-            ESP_LOGI(TAG, "Collected %d samples for %s", collected, CLASS_NAMES[cls]);
-            
-            // Upload to local server immediately
-            if (!uploadSensorData(CLASS_NAMES[cls], class_samples, collected)) {
-                ESP_LOGE(TAG, "Failed to upload %s data", CLASS_NAMES[cls]);
-                all_success = false;
-            }
-            
-            total_collected += collected;
-            
-            // Pause between classes (except last)
-            if (cls < ACTIVE_CLASSES - 1) {
-                ESP_LOGI(TAG, "Next class in %d s...", CLASS_TRANSITION_DELAY_MS / 1000);
-                vTaskDelay(pdMS_TO_TICKS(CLASS_TRANSITION_DELAY_MS));
-            }
+            evalCollectClass(cmd.instance, cls, class_samples);
+            // The server ignores a repeat it already forwarded, so retrying is safe
+            while (!uploadSensorData(cmd.instance, CLASS_NAMES[cls], class_samples, LOCAL_SAMPLES_PER_CLASS))
+                vTaskDelay(pdMS_TO_TICKS(POLL_INTERVAL_MS));
         }
         
-        // Send result to network task
-        CollectResult result;
-        result.n_samples = total_collected;
-        result.success = all_success;
-        xQueueSend(result_queue, &result, pdMS_TO_TICKS(1000));
-        
-        // Log final metrics
-        int64_t collect_end = esp_timer_get_time();
-        UBaseType_t stack_end = uxTaskGetStackHighWaterMark(NULL);
-        ESP_LOGI(TAG, "Collection complete | Total: %lld ms | Samples: %d | Stack: %lu/%d bytes (%lu%% free) | Heap: %lu bytes",
-                 (long long)(collect_end - collect_start) / 1000,
-                 total_collected,
-                 stack_end * sizeof(StackType_t), 8192,
-                 (stack_end * sizeof(StackType_t) * 100) / 8192,
-                 esp_get_free_heap_size());
+        CollectResult result = {ACTIVE_CLASSES * LOCAL_SAMPLES_PER_CLASS, true};
+        xQueueSend(result_queue, &result, portMAX_DELAY);
     }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // INFERENCE TASK — Core 1, Priority 4
-// Runs TFLite inference every 500ms
+// Runs the shared test window once the final model is loaded
 // ═══════════════════════════════════════════════════════════════════════════════
+static bool engine_tflite(const float* x, float* probs) {
+    forward_tflite(x, probs);
+    return tflite_initialized;
+}
+
 void inference_task(void *pvParameters) {
-    // Wait for notification from network task
-    ESP_LOGI(TAG, "Inference task: Waiting for model...");
-    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-    ESP_LOGI(TAG, "Inference task: Starting inference");
-    
+    static const EvalEngine engines[] = {{"tflite", engine_tflite}};
     while (1) {
-        // Try to download TFLite model if not done yet
-        if (!tflite_model_downloaded) {
-            ESP_LOGI(TAG, "Inference task: Downloading TFLite model...");
-            if (downloadModelFromServer()) {
-                initTFLite();
-            }
-        }
-        
-        // Read sensor
-        float x[INPUT_DIM];
-        if (!read_sensors(x)) {
-            vTaskDelay(pdMS_TO_TICKS(INFERENCE_INTERVAL_MS));
-            continue;
-        }
-        
-        // TFLite inference with full metrics
-        if (xSemaphoreTake(tflite_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
-            if (tflite_initialized) {
-                float out[OUTPUT_DIM];
-                
-                int64_t t0 = esp_timer_get_time();
-                forward_tflite(x, out);
-                int64_t t1 = esp_timer_get_time();
-                
-                int pred = 0;
-                for (int j = 1; j < OUTPUT_DIM; j++)
-                    if (out[j] > out[pred]) pred = j;
-                
-                ESP_LOGI(TAG, "[TFLite] %s (%.1f%%) [%.3f %.3f %.3f %.3f] | %lld us | heap=%lu bytes",
-                         CLASS_NAMES[pred], 100.0f * out[pred],
-                         out[0], out[1], out[2], out[3],
-                         (long long)(t1 - t0), (unsigned long)esp_get_free_heap_size());
-            }
-            xSemaphoreGive(tflite_mutex);
-        }
-        
-        // Log inference task stack and system heap
-        UBaseType_t stack_remaining = uxTaskGetStackHighWaterMark(NULL);
-        ESP_LOGI(TAG, "Inference stack: %lu/%d bytes (%lu%% free) | Heap: %lu bytes",
-                 stack_remaining * sizeof(StackType_t), 4096,
-                 (stack_remaining * sizeof(StackType_t) * 100) / 4096,
-                 esp_get_free_heap_size());
-        
-        // Check for notification (new model?)
-        uint32_t notified = 0;
-        xTaskNotifyWait(0, 0, &notified, 0);
-        if (notified == 1) {
-            ESP_LOGI(TAG, "Inference task: New model notification, resetting");
-            tflite_model_downloaded = false;
-            tflite_initialized = false;
-            ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-        }
-        
-        vTaskDelay(pdMS_TO_TICKS(INFERENCE_INTERVAL_MS));
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        evalInferenceWindow(engines, 1);
+        xTaskNotifyGive(network_task_handle);
     }
 }
 
@@ -840,6 +687,7 @@ extern "C" void app_main(void) {
     esp_log_level_set("EI_CLIENT", ESP_LOG_INFO);
     
     ESP_LOGI(TAG, "FL Client — ESP32 (ESP-IDF + TFLite + Edge Impulse)");
+    evalLogBoot("S1");
     
     // Initialize NVS
     esp_err_t ret = nvs_flash_init();
@@ -891,6 +739,7 @@ extern "C" void app_main(void) {
     xTaskCreatePinnedToCore(inference_task, "inference", 4096, NULL, 4, &inference_task_handle, 1);
     
     ESP_LOGI(TAG, "All tasks created");
+    evalLogMem("ready");
     
     // Block forever
     while (1) {

@@ -1,5 +1,7 @@
 # What each firmware prints to serial today (no code changed)
 
+**Describes the original firmware, before the evaluation changes. The current log format is in `PROTOCOL.md`.**
+
 Checked in the copies under `evaluation/`. Line numbers refer to those copies.
 Yes = printed, no = not printed. "Partial" notes what is missing.
 

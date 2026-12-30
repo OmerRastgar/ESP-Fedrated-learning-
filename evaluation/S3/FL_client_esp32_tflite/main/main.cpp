@@ -31,6 +31,9 @@
 #include "tensorflow/lite/micro/micro_interpreter.h"
 #include "tensorflow/lite/schema/schema_generated.h"
 
+#include <new>
+#include "eval_common.h"   // shared conditions and EVAL log lines
+
 static const char *TAG = "FL_CLIENT";
 
 // ── Config ────────────────────────────────────────────────────────────────────
@@ -38,16 +41,14 @@ static const char *TAG = "FL_CLIENT";
 #define WIFI_PASS      "curedata4low"
 #define SERVER_IP      "10.219.84.92"
 #define SERVER_PORT    5000
-#define CLIENT_ID      "esp32-node-A"
+#define CLIENT_ID      "esp32-node-" EVAL_NODE
 
-#define POLL_INTERVAL_MS      3000
-#define INFERENCE_INTERVAL_MS 500
-#define SAMPLE_INTERVAL_MS    200
-#define LOCAL_SAMPLES_PER_CLASS 40
-#define LOCAL_EPOCHS          10
-#define LEARNING_RATE         0.01f
-#define ACTIVE_CLASSES        4
-#define CLASS_TRANSITION_DELAY_MS 5000
+// All values come from eval_common.h so the three systems cannot drift apart
+#define POLL_INTERVAL_MS      EVAL_POLL_INTERVAL_MS
+#define LOCAL_SAMPLES_PER_CLASS EVAL_SAMPLES_PER_CLASS
+#define LOCAL_EPOCHS          EVAL_LOCAL_EPOCHS
+#define LEARNING_RATE         EVAL_LEARNING_RATE
+#define ACTIVE_CLASSES        EVAL_NUM_CLASSES
 
 // ── Model dimensions ─────────────────────────────────────────────────────────
 #define INPUT_DIM     9
@@ -143,8 +144,6 @@ void initWeightsLocal();
 void flattenWeights(float* flat);
 void unflattenWeights(const float* flat);
 bool read_sensors(float* out9);
-void runLocalTraining();
-void runInference();
 bool downloadTFLiteModel();
 bool initTFLite();
 bool httpRegister();
@@ -263,6 +262,8 @@ void wifi_init_sta(void) {
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wifi_config));
     ESP_ERROR_CHECK(esp_wifi_start());
+    ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_MIN_MODEM));   // same in S1, S2 and S3
+    ESP_ERROR_CHECK(esp_wifi_set_max_tx_power(78));        // 19.5 dBm
 
     EventBits_t bits = xEventGroupWaitBits(s_wifi_event_group,
                                            WIFI_CONNECTED_BIT | WIFI_FAIL_BIT,
@@ -453,7 +454,7 @@ int infer_tflite(const float* x) {
 }
 
 // ── SGD step with gradient clipping ──────────────────────────────────────────
-#define GRAD_CLIP 1.0f
+#define GRAD_CLIP EVAL_GRAD_CLIP
 
 inline float clip_grad(float g) {
     if (g > GRAD_CLIP) return GRAD_CLIP;
@@ -517,6 +518,10 @@ const char* serverUrl(const char* path) {
     return server_url;
 }
 
+// Size and duration of the latest HTTP transfer, for the EVAL lines
+static int http_bytes = 0;
+static float http_ms = 0;
+
 // ── HTTP GET helper ───────────────────────────────────────────────────────────
 bool httpGet(const char* url, char* response, int max_len) {
     int64_t http_start = esp_timer_get_time();
@@ -549,6 +554,8 @@ bool httpGet(const char* url, char* response, int max_len) {
     esp_http_client_cleanup(client);
     
     int64_t http_end = esp_timer_get_time();
+    http_bytes = total_read;
+    http_ms = (http_end - http_start) / 1000.0f;
     ESP_LOGI(TAG, "HTTP GET %d bytes from %s (%lld ms)", total_read, url, (http_end - http_start) / 1000);
     return true;
 }
@@ -593,6 +600,8 @@ int httpPost(const char* url, const char* body, char* response, int max_len) {
     esp_http_client_cleanup(client);
     
     int64_t http_end = esp_timer_get_time();
+    http_bytes = strlen(body);
+    http_ms = (http_end - http_start) / 1000.0f;
     ESP_LOGI(TAG, "HTTP POST %s status=%d (%lld ms)", url, status, (http_end - http_start) / 1000);
     return status;
 }
@@ -693,8 +702,10 @@ bool pollStatus(float* weights_out, int* round_out, char* instruction, int instr
         int dummy = 0;
         if (!parseWeightsFromJson(poll_response, weights_out, dummy)) {
             ESP_LOGE(TAG, "Failed to parse weights from status response");
+            strncpy(instruction, "wait", instr_max);   // never train on partial weights
             return false;
         }
+        EVAL_LOG("DOWNLOAD kind=weights bytes=%d ms=%.1f", http_bytes, http_ms);
     }
     
     return true;
@@ -749,6 +760,7 @@ bool uploadWeights(int n_samples) {
     
     char response[512];
     int status = httpPost(serverUrl("/update"), body.data, response, sizeof(response));
+    EVAL_LOG("UPLOAD kind=weights bytes=%d ms=%.1f status=%d", http_bytes, http_ms, status);
     
     if (status == 200) {
         ESP_LOGI(TAG, "Upload OK");
@@ -789,6 +801,7 @@ void verifyWeightsWithServer() {
 bool downloadTFLiteModel() {
     ESP_LOGI(TAG, "Downloading TFLite model from server...");
     
+    const int64_t dl_start = esp_timer_get_time();
     esp_http_client_config_t config = {};
     config.url = serverUrl("/download_tflite");
     config.timeout_ms = 10000;
@@ -813,6 +826,7 @@ bool downloadTFLiteModel() {
     int read_len = esp_http_client_read(client, (char*)tflite_model_buffer, content_length);
     esp_http_client_close(client);
     esp_http_client_cleanup(client);
+    const int64_t dl_end = esp_timer_get_time();
     
     if (read_len != content_length) {
         ESP_LOGE(TAG, "Download incomplete: %d/%d", read_len, content_length);
@@ -827,6 +841,7 @@ bool downloadTFLiteModel() {
         return false;
     }
     
+    EVAL_LOG("DOWNLOAD kind=tflite bytes=%d ms=%.1f", read_len, (dl_end - dl_start) / 1000.0f);
     tflite_model_size = read_len;
     tflite_model_downloaded = true;
     tflite_initialized = false;
@@ -849,14 +864,21 @@ bool initTFLite() {
     }
     
     static tflite::MicroMutableOpResolver<10> resolver;
-    resolver.AddFullyConnected();
-    resolver.AddRelu();
-    resolver.AddSoftmax();
-    resolver.AddReshape();
+    static bool ops_added = false;
+    if (!ops_added) {
+        resolver.AddFullyConnected();
+        resolver.AddRelu();
+        resolver.AddSoftmax();
+        resolver.AddReshape();
+        ops_added = true;
+    }
     
-    static tflite::MicroInterpreter static_interpreter(
+    // Rebuild the interpreter for every model, so a new model never reuses the
+    // tensors that were allocated for the previous one.
+    alignas(tflite::MicroInterpreter) static uint8_t interpreter_mem[sizeof(tflite::MicroInterpreter)];
+    if (tflite_interpreter) tflite_interpreter->~MicroInterpreter();
+    tflite_interpreter = new (interpreter_mem) tflite::MicroInterpreter(
         tflite_model, resolver, tensor_arena, TFLITE_ARENA_SIZE);
-    tflite_interpreter = &static_interpreter;
     
     if (tflite_interpreter->AllocateTensors() != kTfLiteOk) {
         ESP_LOGE(TAG, "AllocateTensors failed");
@@ -866,167 +888,31 @@ bool initTFLite() {
     tflite_input = tflite_interpreter->input(0);
     tflite_output = tflite_interpreter->output(0);
     
+    // The forward pass copies floats in and out, so refuse any other model.
+    if (tflite_input->type != kTfLiteFloat32 || tflite_input->bytes != INPUT_DIM * sizeof(float) ||
+        tflite_output->type != kTfLiteFloat32 || tflite_output->bytes != OUTPUT_DIM * sizeof(float)) {
+        EVAL_LOG("MODEL_REJECTED in_type=%d in_bytes=%u out_type=%d out_bytes=%u",
+                 (int)tflite_input->type, (unsigned)tflite_input->bytes,
+                 (int)tflite_output->type, (unsigned)tflite_output->bytes);
+        return false;
+    }
+    
     ESP_LOGI(TAG, "TFLite model initialized successfully (%d bytes)", tflite_model_size);
     tflite_initialized = true;
     return true;
 }
 
-// ── Run training (same as training.h) ─────────────────────────────────────────
-void runLocalTraining() {
-    int64_t train_start = esp_timer_get_time();
-    ESP_LOGI(TAG, "Training started (interleaved classes)");
-    
-    // 1. Download latest global model
-    int64_t dl_start = esp_timer_get_time();
-    if (!downloadModel()) {
-        ESP_LOGI(TAG, "Using existing local weights");
-    }
-    int64_t dl_end = esp_timer_get_time();
-    ESP_LOGI(TAG, "Model download latency: %lld ms", (dl_end - dl_start) / 1000);
-    
-    const int TOTAL_SAMPLES = ACTIVE_CLASSES * LOCAL_SAMPLES_PER_CLASS;
-    float samples[TOTAL_SAMPLES][INPUT_DIM];
-    int labels[TOTAL_SAMPLES];
-    
-    // 2. Collect samples per-class
-    int sampleIdx = 0;
-    for (int cls = 0; cls < ACTIVE_CLASSES; cls++) {
-        ESP_LOGI(TAG, "Class %d/%d: %s", cls + 1, ACTIVE_CLASSES, CLASS_NAMES[cls]);
-        ESP_LOGI(TAG, "Perform %s now! Collecting %d samples...", CLASS_NAMES[cls], LOCAL_SAMPLES_PER_CLASS);
-        
-        int collected = 0;
-        while (collected < LOCAL_SAMPLES_PER_CLASS) {
-            float s[INPUT_DIM];
-            if (read_sensors(s)) {
-                memcpy(samples[sampleIdx], s, sizeof(s));
-                labels[sampleIdx] = cls;
-                sampleIdx++;
-                collected++;
-                if (collected % 10 == 0)
-                    ESP_LOGI(TAG, "  %d / %d", collected, LOCAL_SAMPLES_PER_CLASS);
-            }
-            vTaskDelay(pdMS_TO_TICKS(SAMPLE_INTERVAL_MS));
-        }
-        ESP_LOGI(TAG, "Collected %d samples for %s", collected, CLASS_NAMES[cls]);
-        
-        if (cls < ACTIVE_CLASSES - 1) {
-            ESP_LOGI(TAG, "Next class in %d s...", CLASS_TRANSITION_DELAY_MS / 1000);
-            vTaskDelay(pdMS_TO_TICKS(CLASS_TRANSITION_DELAY_MS));
-        }
-    }
-    
-    // 3. Shuffle samples
-    ESP_LOGI(TAG, "Shuffling samples...");
-    for (int i = TOTAL_SAMPLES - 1; i > 0; i--) {
-        int j = esp_random() % (i + 1);
-        float temp[INPUT_DIM];
-        memcpy(temp, samples[i], sizeof(temp));
-        memcpy(samples[i], samples[j], sizeof(samples[i]));
-        memcpy(samples[j], temp, sizeof(temp));
-        int t = labels[i];
-        labels[i] = labels[j];
-        labels[j] = t;
-    }
-    
-    // 4. Train epochs
-    for (int e = 0; e < LOCAL_EPOCHS; e++) {
-        int64_t epoch_start = esp_timer_get_time();
-        float total_loss = 0.0f;
-        for (int t = 0; t < TOTAL_SAMPLES; t++) {
-            sgd_step(samples[t], ONE_HOT[labels[t]]);
-            total_loss += cross_entropy(samples[t], labels[t]);
-        }
-        epochLosses[e] = total_loss / TOTAL_SAMPLES;
-        int64_t epoch_end = esp_timer_get_time();
-        ESP_LOGI(TAG, "Epoch %d/%d CE-loss=%.5f (%lld ms)", e + 1, LOCAL_EPOCHS, epochLosses[e], (epoch_end - epoch_start) / 1000);
-    }
-    
-    // 5. Accuracy check
-    int correct = 0;
-    for (int t = 0; t < TOTAL_SAMPLES; t++)
-        if (infer_manual(samples[t]) == labels[t]) correct++;
-    ESP_LOGI(TAG, "Training accuracy: %d/%d (%.1f%%)", correct, TOTAL_SAMPLES, 100.0f * correct / TOTAL_SAMPLES);
-    
-    // 6. Check for NaN weights before uploading
-    bool has_nan = false;
-    float flat[TOTAL_WEIGHTS];
-    flattenWeights(flat);
-    for (int i = 0; i < TOTAL_WEIGHTS; i++) {
-        if (isnan(flat[i]) || isinf(flat[i])) {
-            has_nan = true;
-            break;
-        }
-    }
-    
-    if (has_nan) {
-        ESP_LOGE(TAG, "NaN/Inf detected in weights — skipping upload");
-        ESP_LOGI(TAG, "Training complete (weights corrupted)");
-        return;
-    }
-    
-    // 7. Upload weights
-    int64_t upload_start = esp_timer_get_time();
-    uploadWeights(TOTAL_SAMPLES);
-    int64_t upload_end = esp_timer_get_time();
-    ESP_LOGI(TAG, "Upload latency: %lld ms", (upload_end - upload_start) / 1000);
-    
-    int64_t train_end = esp_timer_get_time();
-    ESP_LOGI(TAG, "Training complete (total: %lld ms)", (train_end - train_start) / 1000);
+// ── Engines timed in the inference window ─────────────────────────────────────
+static bool engine_tflite(const float* x, float* probs) {
+    float h1[HIDDEN1], h2[HIDDEN2];
+    forward_tflite(x, h1, h2, probs);
+    return tflite_initialized;
 }
 
-// ── Run inference (uses TFLite if available, else manual) ─────────────────────
-void runInference() {
-    // Try to download TFLite model if not done yet
-    if (!tflite_model_downloaded) {
-        if (downloadTFLiteModel()) {
-            initTFLite();
-        }
-    }
-    
-    float x[INPUT_DIM];
-    if (!read_sensors(x)) return;
-    
-    float h1[HIDDEN1], h2[HIDDEN2], out_tflite[OUTPUT_DIM], out_manual[OUTPUT_DIM];
-    
-    // ── TFLite inference with metrics ─────────────────────────────────────────
-    if (tflite_initialized) {
-        uint32_t heap_before = esp_get_free_heap_size();
-        int64_t t0 = esp_timer_get_time();
-        
-        forward_tflite(x, h1, h2, out_tflite);
-        
-        int64_t t1 = esp_timer_get_time();
-        uint32_t heap_after = esp_get_free_heap_size();
-        
-        int pred_tflite = 0;
-        for (int j = 1; j < OUTPUT_DIM; j++)
-            if (out_tflite[j] > out_tflite[pred_tflite]) pred_tflite = j;
-        
-        ESP_LOGI(TAG, "[TFLite] %s (%.1f%%) [%.3f %.3f %.3f %.3f] | %lld us | heap=%lu bytes",
-                 CLASS_NAMES[pred_tflite], 100.0f * out_tflite[pred_tflite],
-                 out_tflite[0], out_tflite[1], out_tflite[2], out_tflite[3],
-                 (long long)(t1 - t0), (unsigned long)heap_after);
-    }
-    
-    // ── Manual inference with metrics ─────────────────────────────────────────
-    {
-        uint32_t heap_before = esp_get_free_heap_size();
-        int64_t t0 = esp_timer_get_time();
-        
-        forward_manual(x, h1, h2, out_manual);
-        
-        int64_t t1 = esp_timer_get_time();
-        uint32_t heap_after = esp_get_free_heap_size();
-        
-        int pred_manual = 0;
-        for (int j = 1; j < OUTPUT_DIM; j++)
-            if (out_manual[j] > out_manual[pred_manual]) pred_manual = j;
-        
-        ESP_LOGI(TAG, "[Manual] %s (%.1f%%) [%.3f %.3f %.3f %.3f] | %lld us | heap=%lu bytes",
-                 CLASS_NAMES[pred_manual], 100.0f * out_manual[pred_manual],
-                 out_manual[0], out_manual[1], out_manual[2], out_manual[3],
-                 (long long)(t1 - t0), (unsigned long)heap_after);
-    }
+static bool engine_manual(const float* x, float* probs) {
+    float h1[HIDDEN1], h2[HIDDEN2];
+    forward_manual(x, h1, h2, probs);
+    return true;
 }
 
 // ── Network Task (HTTP + State Machine) ──────────────────────────────────────
@@ -1048,15 +934,7 @@ void network_task(void *pvParameters) {
     ESP_LOGI(TAG, "Network task: Registered!");
     
     // 2. Main loop - poll status and manage state
-    bool in_inference = false;
     while (1) {
-        // Log stack and heap status
-        UBaseType_t stack_remaining = uxTaskGetStackHighWaterMark(NULL);
-        ESP_LOGI(TAG, "Network stack: %lu/%d bytes (%lu%% free) | Heap: %lu bytes",
-                 stack_remaining * sizeof(StackType_t), 8192,
-                 (stack_remaining * sizeof(StackType_t) * 100) / 8192,
-                 esp_get_free_heap_size());
-        
         // Poll status from server
         char instruction[32];
         int serverRound = 0;
@@ -1065,9 +943,8 @@ void network_task(void *pvParameters) {
         ESP_LOGI(TAG, "Network: %s round=%d", instruction, serverRound);
         
         if (strcmp(instruction, "train") == 0) {
-            // If inference task was running, notify it to reset
-            xTaskNotify(inference_task_handle, 1, eSetValueWithOverwrite);
-            in_inference = false;
+            EVAL_LOG("INSTANCE_START instance=%d", serverRound);
+            currentRound = serverRound;
             
             // Send train command to training task
             net_cmd.type = CMD_TRAIN;
@@ -1078,7 +955,7 @@ void network_task(void *pvParameters) {
                 ESP_LOGI(TAG, "Network: Sent train command to training task");
                 
                 // Wait for weight update from training task
-                if (xQueueReceive(weight_queue, &net_update, pdMS_TO_TICKS(120000))) {
+                if (xQueueReceive(weight_queue, &net_update, pdMS_TO_TICKS(300000))) {
                     ESP_LOGI(TAG, "Network: Received weights from training task");
                     
                     // Copy epoch losses from training task to global array
@@ -1088,40 +965,46 @@ void network_task(void *pvParameters) {
                     xSemaphoreTake(weight_mutex, portMAX_DELAY);
                     uploadWeights(net_update.n_samples);
                     xSemaphoreGive(weight_mutex);
+                    EVAL_LOG("INSTANCE_END instance=%d", serverRound);
+                    evalLogMem("instance_end");
                 } else {
                     ESP_LOGW(TAG, "Network: Timeout waiting for weight update");
                 }
             } else {
                 ESP_LOGW(TAG, "Network: Failed to send train command");
             }
+            vTaskDelay(pdMS_TO_TICKS(1000));
             
         } else if (strcmp(instruction, "inference") == 0) {
-            // Update global weights
+            // Load the final averaged weights and the matching TFLite model
             xSemaphoreTake(weight_mutex, portMAX_DELAY);
             unflattenWeights(net_weights);
             currentRound = serverRound;
+            verifyWeightsWithServer();
             xSemaphoreGive(weight_mutex);
             
-            // Only verify and notify once when entering inference
-            if (!in_inference) {
-                ESP_LOGI(TAG, "Network: Loaded inference weights (round %d)", serverRound);
-                
-                // Verify weights match server
-                xSemaphoreTake(weight_mutex, portMAX_DELAY);
-                verifyWeightsWithServer();
-                xSemaphoreGive(weight_mutex);
-                
-                // Notify inference task to start
-                xTaskNotify(inference_task_handle, 0, eNoAction);
-                in_inference = true;
+            while (!(downloadTFLiteModel() && initTFLite())) {
+                ESP_LOGW(TAG, "Network: TFLite model not usable, retrying in 3s...");
+                vTaskDelay(pdMS_TO_TICKS(POLL_INTERVAL_MS));
             }
+            EVAL_LOG("MODEL_READY instance=%d kind=tflite bytes=%u arena=%u", serverRound,
+                     (unsigned)tflite_model_size, (unsigned)tflite_interpreter->arena_used_bytes());
+            EVAL_LOG("TRAIN_END rounds=%d", serverRound);
+            
+            // Run the test window once. This task stays silent while it runs.
+            xTaskNotifyGive(inference_task_handle);
+            ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+            EVAL_LOG("STACK network=%u training=%u inference=%u",
+                     (unsigned)uxTaskGetStackHighWaterMark(NULL),
+                     (unsigned)uxTaskGetStackHighWaterMark(training_task_handle),
+                     (unsigned)uxTaskGetStackHighWaterMark(inference_task_handle));
+            EVAL_LOG("RUN_END");
+            while (1) vTaskDelay(portMAX_DELAY);
             
         } else {
             // "wait" - poll again after interval
             vTaskDelay(pdMS_TO_TICKS(POLL_INTERVAL_MS));
         }
-        
-        vTaskDelay(pdMS_TO_TICKS(1000));  // Small delay between polls
     }
 }
 
@@ -1154,29 +1037,12 @@ void training_task(void *pvParameters) {
             
             ESP_LOGI(TAG, "Training task: Loaded weights from server");
             
-            // Collect sensor data
+            // Collect sensor data (shared code, same as S1 and S2)
             const int TOTAL_SAMPLES = ACTIVE_CLASSES * LOCAL_SAMPLES_PER_CLASS;
-            int sampleIdx = 0;
-            
             for (int cls = 0; cls < ACTIVE_CLASSES; cls++) {
-                ESP_LOGI(TAG, "Training task: Collecting class %d/%d: %s", 
-                         cls + 1, ACTIVE_CLASSES, CLASS_NAMES[cls]);
-                
-                for (int i = 0; i < LOCAL_SAMPLES_PER_CLASS; i++) {
-                    float s[INPUT_DIM];
-                    if (read_sensors(s)) {
-                        memcpy(train_samples[sampleIdx], s, sizeof(s));
-                        train_labels[sampleIdx] = cls;
-                        sampleIdx++;
-                    }
-                    vTaskDelay(pdMS_TO_TICKS(SAMPLE_INTERVAL_MS));
-                }
-                
-                if (cls < ACTIVE_CLASSES - 1) {
-                    ESP_LOGI(TAG, "Training task: Next class in %d s...", 
-                             CLASS_TRANSITION_DELAY_MS / 1000);
-                    vTaskDelay(pdMS_TO_TICKS(CLASS_TRANSITION_DELAY_MS));
-                }
+                evalCollectClass(train_cmd.round, cls, &train_samples[cls * LOCAL_SAMPLES_PER_CLASS]);
+                for (int i = 0; i < LOCAL_SAMPLES_PER_CLASS; i++)
+                    train_labels[cls * LOCAL_SAMPLES_PER_CLASS + i] = cls;
             }
             
             // Shuffle samples
@@ -1195,6 +1061,7 @@ void training_task(void *pvParameters) {
             // Train epochs
             ESP_LOGI(TAG, "Training task: Starting training...");
             xSemaphoreTake(weight_mutex, portMAX_DELAY);
+            const int64_t local_start = esp_timer_get_time();
             
             for (int e = 0; e < LOCAL_EPOCHS; e++) {
                 int64_t epoch_start = esp_timer_get_time();
@@ -1207,9 +1074,12 @@ void training_task(void *pvParameters) {
                 
                 train_epoch_losses[e] = total_loss / TOTAL_SAMPLES;
                 int64_t epoch_end = esp_timer_get_time();
-                ESP_LOGI(TAG, "Training task: Epoch %d/%d CE-loss=%.5f (%lld ms)", 
-                         e + 1, LOCAL_EPOCHS, train_epoch_losses[e], (epoch_end - epoch_start) / 1000);
+                EVAL_LOG("EPOCH instance=%d epoch=%d loss=%.5f ms=%.1f", train_cmd.round, e + 1,
+                         train_epoch_losses[e], (epoch_end - epoch_start) / 1000.0f);
             }
+            EVAL_LOG("LOCAL_TRAIN instance=%d ms=%.1f", train_cmd.round,
+                     (esp_timer_get_time() - local_start) / 1000.0f);
+            evalLogMem("local_train");
             
             xSemaphoreGive(weight_mutex);
             
@@ -1257,92 +1127,11 @@ void training_task(void *pvParameters) {
 
 // ── Inference Task ───────────────────────────────────────────────────────────
 void inference_task(void *pvParameters) {
-    // Wait for notification from network task
-    ESP_LOGI(TAG, "Inference task: Waiting for weights...");
-    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-    ESP_LOGI(TAG, "Inference task: Starting inference");
-    
+    static const EvalEngine engines[] = {{"tflite", engine_tflite}, {"manual", engine_manual}};
     while (1) {
-        // Try to download TFLite model if not done yet
-        if (!tflite_model_downloaded) {
-            ESP_LOGI(TAG, "Inference task: Downloading TFLite model...");
-            if (downloadTFLiteModel()) {
-                initTFLite();
-            }
-        }
-        
-        // Read sensor (no mutex needed for sensor read)
-        float x[INPUT_DIM];
-        if (!read_sensors(x)) {
-            vTaskDelay(pdMS_TO_TICKS(INFERENCE_INTERVAL_MS));
-            continue;
-        }
-        
-        float out_tflite[OUTPUT_DIM], out_manual[OUTPUT_DIM];
-        float h1[HIDDEN1], h2[HIDDEN2];
-        
-        // TFLite inference with full metrics
-        xSemaphoreTake(tflite_mutex, 0);
-        if (tflite_initialized) {
-            uint32_t heap_before = esp_get_free_heap_size();
-            int64_t t0 = esp_timer_get_time();
-            
-            forward_tflite(x, h1, h2, out_tflite);
-            
-            int64_t t1 = esp_timer_get_time();
-            uint32_t heap_after = esp_get_free_heap_size();
-            
-            int pred_tflite = 0;
-            for (int j = 1; j < OUTPUT_DIM; j++)
-                if (out_tflite[j] > out_tflite[pred_tflite]) pred_tflite = j;
-            
-            ESP_LOGI(TAG, "[TFLite] %s (%.1f%%) [%.3f %.3f %.3f %.3f] | %lld us | heap=%lu bytes",
-                     CLASS_NAMES[pred_tflite], 100.0f * out_tflite[pred_tflite],
-                     out_tflite[0], out_tflite[1], out_tflite[2], out_tflite[3],
-                     (long long)(t1 - t0), (unsigned long)heap_after);
-        }
-        xSemaphoreGive(tflite_mutex);
-        
-        // Manual inference (try to get mutex, skip if held by training)
-        if (xSemaphoreTake(weight_mutex, 0) == pdTRUE) {
-            uint32_t heap_before = esp_get_free_heap_size();
-            int64_t t0 = esp_timer_get_time();
-            
-            forward_manual(x, h1, h2, out_manual);
-            
-            int64_t t1 = esp_timer_get_time();
-            uint32_t heap_after = esp_get_free_heap_size();
-            xSemaphoreGive(weight_mutex);
-            
-            int pred_manual = 0;
-            for (int j = 1; j < OUTPUT_DIM; j++)
-                if (out_manual[j] > out_manual[pred_manual]) pred_manual = j;
-            
-            ESP_LOGI(TAG, "[Manual] %s (%.1f%%) [%.3f %.3f %.3f %.3f] | %lld us | heap=%lu bytes",
-                     CLASS_NAMES[pred_manual], 100.0f * out_manual[pred_manual],
-                     out_manual[0], out_manual[1], out_manual[2], out_manual[3],
-                     (long long)(t1 - t0), (unsigned long)heap_after);
-        }
-        
-        // Log inference task stack and system heap
-        UBaseType_t stack_remaining = uxTaskGetStackHighWaterMark(NULL);
-        ESP_LOGI(TAG, "Inference stack: %lu/%d bytes (%lu%% free) | Heap: %lu bytes",
-                 stack_remaining * sizeof(StackType_t), 4096,
-                 (stack_remaining * sizeof(StackType_t) * 100) / 4096,
-                 esp_get_free_heap_size());
-        
-        // Check for notification (new cycle?)
-        uint32_t notified = 0;
-        xTaskNotifyWait(0, 0, &notified, 0);
-        if (notified == 1) {
-            ESP_LOGI(TAG, "Inference task: New cycle detected, resetting");
-            tflite_model_downloaded = false;
-            tflite_initialized = false;
-            // Re-enter waiting state
-            ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-        }
-        
-        vTaskDelay(pdMS_TO_TICKS(INFERENCE_INTERVAL_MS));
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);   // training finished, model loaded
+        evalInferenceWindow(engines, 2);
+        xTaskNotifyGive(network_task_handle);
     }
 }
 
@@ -1353,6 +1142,7 @@ extern "C" void app_main(void) {
     esp_log_level_set("FL_CLIENT", ESP_LOG_INFO);
     
     ESP_LOGI(TAG, "FL Client — ESP32 (ESP-IDF + TFLite + FreeRTOS)");
+    evalLogBoot("S3");
     
     // Initialize NVS
     esp_err_t ret = nvs_flash_init();
@@ -1410,6 +1200,7 @@ extern "C" void app_main(void) {
     xTaskCreatePinnedToCore(inference_task, "inference", 4096, NULL, 4, &inference_task_handle, 1);
     
     ESP_LOGI(TAG, "All tasks created");
+    evalLogMem("ready");
     
     // Block forever (main task not needed)
     while (1) {

@@ -3,8 +3,8 @@ Federated Learning Orchestration Server
 - Manages round lifecycle: init → sequential client training → FedAvg → convergence check
 - Clients poll /status to receive instructions
 - Sequential training: one client trains at a time
-- Convergence: loss below threshold OR plateau detection
-- After convergence: inference mode, 15-min cooldown, then next FL cycle
+- Stop rule: loss below 0.01, or exactly EVAL_ROUNDS rounds when that is set
+- After training: inference mode until the server is restarted
 - TFLite model generation for ESP32 inference
 """
 
@@ -22,6 +22,8 @@ from collections import defaultdict
 # Import TFLite model manager
 from tflite_model_manager import update_tflite_model, get_tflite_model_path, get_model_data_header
 
+import eval_server_log as eval_log
+
 app = Flask(__name__)
 
 # ─── Model Architecture ────────────────────────────────────────────────────────
@@ -33,12 +35,10 @@ OUTPUT_DIM  = 4
 TOTAL_WEIGHTS = (INPUT_DIM*HIDDEN1 + HIDDEN1) + (HIDDEN1*HIDDEN2 + HIDDEN2) + (HIDDEN2*OUTPUT_DIM + OUTPUT_DIM)
 
 # ─── FL Hyperparameters ────────────────────────────────────────────────────────
-MIN_CLIENTS          = 2          # configurable: minimum clients before a round starts
-CONVERGENCE_LOSS     = 0.01       # absolute loss threshold
-CONVERGENCE_PLATEAU  = 5          # rounds with < this % improvement → converged
-PLATEAU_TOLERANCE    = 0.005      # minimum relative improvement to not count as plateau
-MAX_ROUNDS           = 5     # hard cap
-INFERENCE_COOLDOWN_S = 420        # 7 minutes between FL cycles
+# Shared with the other systems: no round cap, no plateau stop, one training
+# run per server start. See common/eval_server_log.py.
+MIN_CLIENTS          = eval_log.MIN_CLIENTS
+CONVERGENCE_LOSS     = eval_log.CONVERGENCE_LOSS
 
 # ─── State ─────────────────────────────────────────────────────────────────────
 lock = threading.Lock()
@@ -73,7 +73,6 @@ class FLState:
         #   training             – a client is actively training
         #   aggregating          – server is running FedAvg
         #   converged            – FL done, all clients in inference mode
-        #   cooldown             – waiting INFERENCE_COOLDOWN_S before next cycle
 
         self.registered_clients  = {}        # client_id → last_seen timestamp
         self.training_order      = []        # ordered list of client_ids for this round
@@ -83,9 +82,8 @@ class FLState:
 
         self.history_loss        = []        # avg loss per round (for convergence & plot)
         self.all_history_loss    = []        # cumulative loss across all cycles
-        self.plateau_count       = 0
-        self.cooldown_start      = None
         self.cycle_number        = 0
+        self.tflite_round        = None      # round the .tflite file on disk belongs to
 
 state = FLState()
 
@@ -109,32 +107,6 @@ def weights_are_equal(w1, w2, tol=1e-5):
         if np.max(np.abs(a1 - a2)) > tol:
             return False
     return True
-
-def check_convergence():
-    """Returns (converged: bool, reason: str)"""
-    if len(state.history_loss) == 0:
-        return False, ""
-
-    latest = state.history_loss[-1]
-
-    # Absolute threshold
-    if latest < CONVERGENCE_LOSS:
-        return True, f"loss {latest:.5f} < threshold {CONVERGENCE_LOSS}"
-
-    # Plateau detection
-    if len(state.history_loss) >= 2:
-        prev = state.history_loss[-2]
-        if prev > 0:
-            improvement = (prev - latest) / prev
-            if improvement < PLATEAU_TOLERANCE:
-                state.plateau_count += 1
-            else:
-                state.plateau_count = 0
-
-        if state.plateau_count >= CONVERGENCE_PLATEAU:
-            return True, f"loss plateaued for {CONVERGENCE_PLATEAU} consecutive rounds"
-
-    return False, ""
 
 def save_plots():
     """Save cumulative loss plot across all cycles."""
@@ -170,15 +142,18 @@ def start_next_round():
     state.round_losses      = {}
     state.phase             = "training"
     trainer = state.training_order[0]
+    eval_log.event("ROUND_START", round=state.round_number, order=state.training_order)
     print(f"\n[Round {state.round_number}] Starting — training order: {state.training_order}")
     print(f"[Round {state.round_number}] Instructing {trainer} to train")
 
 def aggregate_round():
     """Run FedAvg, check convergence, advance state."""
+    t_start = time.perf_counter()
     with lock:
         print(f"[Round {state.round_number}] Aggregating {len(state.round_updates)} updates …")
         state.global_weights = federated_average(state.round_updates)
         state.phase = "aggregating"
+    fedavg_ms = (time.perf_counter() - t_start) * 1000
 
     # Compute average round loss from all clients' reported losses
     all_losses = []
@@ -190,18 +165,24 @@ def aggregate_round():
     print(f"[Round {state.round_number}] Avg loss = {avg_loss:.5f}")
 
     # Update TFLite model with new weights
+    t_convert = time.perf_counter()
     try:
         update_tflite_model(state.global_weights)
+        state.tflite_round = state.round_number
         print(f"[Round {state.round_number}] TFLite model updated")
     except Exception as e:
         print(f"[Round {state.round_number}] TFLite update failed: {e}")
 
+    convert_ms = (time.perf_counter() - t_convert) * 1000
+    eval_log.event("AGGREGATE", round=state.round_number, loss=avg_loss,
+                   fedavg_ms=round(fedavg_ms, 2), tflite_convert_ms=round(convert_ms, 2))
+
     save_plots()
 
     with lock:
-        converged, reason = check_convergence()
-        if converged or state.round_number >= MAX_ROUNDS:
-            reason = reason or f"reached max rounds ({MAX_ROUNDS})"
+        converged, reason = eval_log.training_done(state.round_number, avg_loss)
+        if converged:
+            eval_log.event("TRAINING_DONE", rounds=state.round_number, loss=avg_loss, reason=reason)
             print(f"\n✓ FL Converged! Reason: {reason}")
             print(f"  Final global round: {state.round_number}")
 
@@ -209,7 +190,6 @@ def aggregate_round():
             print(f"  [Integrity] Global weights hash: {hash(str(state.global_weights))}")
 
             state.phase         = "converged"
-            state.cooldown_start = None   # inference mode indefinitely until next cycle
         else:
             # Start next round immediately
             start_next_round()
@@ -275,29 +255,6 @@ def status():
             response["instruction"] = "inference"
             response["weights"]     = state.global_weights
             response["message"]     = "FL converged. Switch to inference mode."
-            # Transition to cooldown phase
-            state.cooldown_start = time.time()
-            state.phase = "cooldown"
-            print(f"[FL] Cooldown started — next cycle in {INFERENCE_COOLDOWN_S}s")
-
-        elif state.phase == "cooldown":
-            elapsed = time.time() - (state.cooldown_start or time.time())
-            remaining = max(0, INFERENCE_COOLDOWN_S - elapsed)
-            response["instruction"] = "inference"
-            response["weights"]     = state.global_weights
-            response["cooldown_remaining_s"] = int(remaining)
-            if remaining <= 0:
-                print(f"\n[FL] Cooldown complete — starting cycle {state.cycle_number + 1}")
-                # Save cumulative history before clearing
-                state.all_history_loss.extend(state.history_loss)
-                # Regenerate cumulative plot with cycle boundary
-                save_plots()
-                state.cycle_number  += 1
-                state.plateau_count  = 0
-                state.history_loss   = []
-                # Keep existing global weights — continue from converged model
-                start_next_round()
-                response["instruction"] = "train" if client_id == state.training_order[0] else "wait"
 
     return jsonify(response)
 
@@ -367,6 +324,9 @@ def receive_update():
         state.round_updates.append((weights, n_samples))
         state.round_losses[client_id] = epoch_losses
 
+        eval_log.event("UPDATE", round=state.round_number, client=client_id, n_samples=n_samples,
+                       epoch_losses=epoch_losses, bytes=request.content_length)
+
         state.current_trainer_idx += 1
 
         # Check if all clients in this round have submitted
@@ -418,9 +378,12 @@ def verify_weights():
 @app.route("/download_tflite", methods=["GET"])
 def download_tflite():
     """Download the latest TFLite model for ESP32 inference."""
-    # Always regenerate with latest global weights
+    # aggregate_round() already converted this round's weights. Converting again
+    # here would add server time to the download latency the node measures.
     try:
-        update_tflite_model(state.global_weights)
+        if state.tflite_round != state.round_number:
+            update_tflite_model(state.global_weights)
+            state.tflite_round = state.round_number
     except Exception as e:
         return jsonify({"error": f"Failed to generate TFLite model: {str(e)}"}), 500
     
@@ -470,7 +433,6 @@ def dashboard():
                                    else None),
             "history_loss":       state.history_loss,
             "all_history_loss":   state.all_history_loss,
-            "plateau_count":      state.plateau_count,
             "min_clients":        MIN_CLIENTS,
             "total_weights":      TOTAL_WEIGHTS,
         })
@@ -482,8 +444,9 @@ if __name__ == "__main__":
     print("Federated Learning Orchestration Server")
     print(f"  Model:          {INPUT_DIM}→{HIDDEN1}→{HIDDEN2}→{OUTPUT_DIM}  ({TOTAL_WEIGHTS} weights)")
     print(f"  Min clients:    {MIN_CLIENTS}  (configurable)")
-    print(f"  Convergence:    loss < {CONVERGENCE_LOSS}  OR  plateau × {CONVERGENCE_PLATEAU}")
-    print(f"  Max rounds:     {MAX_ROUNDS}")
-    print(f"  Inference gap:  {INFERENCE_COOLDOWN_S}s ({INFERENCE_COOLDOWN_S//60} min)")
+    print(f"  Stop rule:      " + (f"exactly {eval_log.EVAL_ROUNDS} rounds" if eval_log.EVAL_ROUNDS
+                                    else f"loss < {CONVERGENCE_LOSS}, no round cap"))
+    print(f"  Run tag:        {eval_log.EVAL_TAG}")
     print("=" * 60)
+    eval_log.start("S3")
     app.run(host="0.0.0.0", port=5000, debug=False, threaded=True)
